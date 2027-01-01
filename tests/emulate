@@ -65,7 +65,7 @@ X
     c.close()
     if b"SHELL-READY" in b:
         for _ in range(8):
-            if "ready-yes" in run("pgrep -x waybar >/dev/null && pgrep -x frost-desktop >/dev/null && echo ready-yes || sleep 2", 8): print("It is running."); return
+            if "ready-yes" in run("pgrep -x waybar >/dev/null && pgrep -x frost-desktop >/dev/null && echo ready-yes || sleep 2", 8): time.sleep(12); print("It is running."); return      # let it settle: while it is busy, a tap turns into a long press
     qmp(("screendump", {"filename": T + "/failed.png", "format": "png"})); print("\n".join(clean(b).splitlines()[-15:])); sys.exit(f"It did not finish starting. Its screen is in {T}/failed.png")
 
 def serial():
