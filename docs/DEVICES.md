@@ -23,6 +23,8 @@ Run the [tablet check](INSTALL.md#1-check-your-tablet) to find your family, or l
 | `asurada` | MediaTek MT8192 | Mostly laptops, such as the Acer 514 (CB514-2H) |
 | `cherry` | MediaTek MT8195 | Mostly laptops, such as the Acer Spin 513 (CP513-2H) |
 
+Debian 13 has sound profiles for trogdor, asurada and cherry, and none for corsola. Expect to need [some work on sound](PORTING.md#it-starts-but-something-is-missing) there.
+
 They start the same way as the Duet, and use the kernel [Nura](https://nura.eco) makes for that family. What could differ: sound profiles, the direction of the screen, and the size of the start-up package.
 
 ## On top of Debian 13
