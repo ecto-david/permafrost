@@ -21,6 +21,7 @@ case "$COMPAT" in *google,*) CROS=1;; *) CROS=;; esac
 [ "$SYS" = ChromeOS ] && CROS=1
 RAM=$(( $(sed -n 's/^MemTotal: *\([0-9]*\).*/\1/p' /proc/meminfo) / 1024 ))
 
+[ -n "$BOARD" ] || BOARD=$(echo "$COMPAT" | tr ' ' '\n' | sed -n 's/^google,\([a-z0-9]*\)$/\1/p' | head -n 1)
 echo "### Permafrost tablet check"; echo; echo "| What | Found |"; echo "|---|---|"
 row Tablet "$MODEL"; row "Board or device name" "$BOARD"; row Chip "$SOC"; row Processor "$ARCH"; row "Device tree" "$COMPAT"; row Memory "$RAM MB"; row System "$OSNAME"; row Kernel "$(uname -r)"
 if [ "$SYS" = Android ]; then
@@ -51,10 +52,11 @@ ok "Screen brightness" "$(first /sys/class/backlight/* | sed 's/.*\///')"
 B=$(hw BATTERY); ok Battery "${B:+$B, $(cat "/sys/class/power_supply/$B/capacity" 2>/dev/null)%}"
 ok Sleep "$(cat /sys/power/mem_sleep 2>/dev/null)"
 ok "USB for gear" "$(ls -d /sys/bus/usb/devices/usb* 2>/dev/null | wc -l | tr -d ' ' | sed 's/^0$//; s/$/ ports inside/; s/^ ports inside$//')"
-ok "Built-in drive" "$(hw INTERNAL)" "more than one candidate, or running from it"
+case "$(df --output=source / 2>/dev/null | tail -n 1)" in /dev/mmcblk*|/dev/nvme*) ON="running from $(df --output=source / | tail -n 1)";; *) ON=;; esac
+ok "Built-in drive" "${ON:-$(hw INTERNAL)}" "could not tell which one it is"
 ok "MIDI engine" "$([ -S "/run/user/$(id -u frost 2>/dev/null)/frost-midi.sock" ] && echo running)" "not running"
 [ -r /etc/os-release ] && echo && echo "Picture: turned $(hw ROTATE), size $(hw SCALE)."
-F=$(journalctl -k -b --no-pager -o cat 2>/dev/null | grep -iE "firmware.*(fail|not found|error -2)" | sed 's/^.*\(Direct firmware load\)/\1/' | sort -u | head -n 8)
+F=$(journalctl -k -b --no-pager -o cat 2>/dev/null | grep -iE "(Direct firmware load|request_firmware|failed to (load|request|fetch)).*(fail|not found|error -2|\.bin|\.fw)" | sed 's/^.*\(Direct firmware load\)/\1/' | sort -u | head -n 8)
 [ -n "$F" ] && { echo; echo "Missing firmware:"; echo '```'; echo "$F"; echo '```'; }
 S=$(systemctl --failed --no-legend --plain 2>/dev/null | sed 's/ .*//' | head -n 8); [ -n "$S" ] && { echo; echo "Services that failed:" $S; }
 echo; echo "Please also say in your own words: does sound come out of the speakers, does touch line up with the picture, and does it wake from sleep?"

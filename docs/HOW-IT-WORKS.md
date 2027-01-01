@@ -31,7 +31,7 @@ Measured on the Lenovo Duet, a small 2020 tablet:
 
 | | |
 |---|---|
-| Startup from the built-in drive, after the warning screen | 4.9 seconds |
+| Startup from the built-in drive, after the warning screen | 5 to 6 seconds |
 | Memory used just after startup | about 0.5 GB |
 | Worst delay of a 1 ms timer, with all cores and the USB stick kept busy for 30 s | 0.56 ms of 64,989 |
 | Sound buffer in Timing Test | 8 ms, without dropouts |

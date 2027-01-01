@@ -151,7 +151,7 @@ Open **Tablet check** from the Menu's app list. Then try these yourself:
 
 ## A6. Move it to the built-in drive
 
-Permafrost starts faster from the built-in drive (on the Duet: 5 seconds instead of 11, after the warning screen).
+Permafrost starts faster from the built-in drive (on the Duet: about 6 seconds instead of 11, after the warning screen).
 
 > **This erases ChromeOS and everything else on the built-in drive.** Use Permafrost from the stick for a while first, and make sure you know [the way back](#back-to-chromeos).
 

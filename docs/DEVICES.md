@@ -8,7 +8,7 @@ Run the [tablet check](INSTALL.md#1-check-your-tablet) to find your family, or l
 
 | Device | Codename | State |
 |---|---|---|
-| Lenovo Chromebook Duet 10.1 (IdeaPad Duet) | krane | **Tested**: screen, touch, sound, Wi-Fi, keyboard cover and trackpad, sleep, battery, USB MIDI, built-in drive. Cameras, Bluetooth audio and the pen have not been tried |
+| Lenovo Chromebook Duet 10.1 (IdeaPad Duet) | krane | **Tested**: screen, touch, sound, Wi-Fi, keyboard cover and trackpad, sleep, battery, USB MIDI, built-in drive. On 0.5.0, a clean start and the automatic hardware detection were checked as well. Cameras, Bluetooth audio and the pen have not been tried |
 | Lenovo 10e Chromebook Tablet | kodama | Should work |
 | ASUS Chromebook Detachable CM3 (CM3000) | kakadu | Should work |
 | ASUS Chromebook Detachable CZ1 | katsu | Should work |
