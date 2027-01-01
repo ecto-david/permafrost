@@ -1,0 +1,10 @@
+{
+  "id": "example",
+  "name": "Example",
+  "summary": "A small starting point for your own add-on",
+  "version": "1.0",
+  "author": "Your name",
+  "license": "GPL-3.0-or-later",
+  "gear": "Any MIDI device",
+  "run": "python3 main.py"
+}

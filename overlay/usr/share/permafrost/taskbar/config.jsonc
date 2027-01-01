@@ -1,0 +1,94 @@
+{
+ "layer": "top",
+ "position": "bottom",
+ "height": 46,
+ "spacing": 4,
+ "modules-left": [
+  "custom/menu",
+  "wlr/taskbar"
+ ],
+ "modules-right": [
+  "tray",
+  "custom/keyboard",
+  "network",
+  "wireplumber",
+  "battery",
+  "clock",
+  "custom/power"
+ ],
+ "custom/menu": {
+  "format": "Menu",
+  "tooltip": false,
+  "menu": "on-click",
+  "menu-file": "/etc/xdg/waybar/menu.xml",
+  "menu-actions": {
+   "midi": "/usr/lib/permafrost/open /usr/lib/permafrost/once frost-midi-brain python3 /usr/lib/permafrost/py/midi_brain.py",
+   "files": "/usr/lib/permafrost/open pcmanfm",
+   "web": "/usr/lib/permafrost/open chromium",
+   "term": "/usr/lib/permafrost/open foot",
+   "edit": "/usr/lib/permafrost/open mousepad",
+   "timing": "/usr/lib/permafrost/open /usr/lib/permafrost/once frost-test frost-test",
+   "all": "/usr/lib/permafrost/open /usr/lib/permafrost/launcher",
+   "wifi": "/usr/lib/permafrost/open /usr/lib/permafrost/wifi",
+   "sound": "/usr/lib/permafrost/open pavucontrol",
+   "background": "/usr/lib/permafrost/open frost-desktop --background",
+   "rotate": "/usr/lib/permafrost/open /usr/lib/permafrost/rotate next",
+   "lock": "/usr/lib/permafrost/open /usr/lib/permafrost/power lock",
+   "sleep": "/usr/lib/permafrost/open /usr/lib/permafrost/power sleep",
+   "restart": "/usr/lib/permafrost/open /usr/lib/permafrost/power restart",
+   "off": "/usr/lib/permafrost/open /usr/lib/permafrost/power off",
+   "addons": "/usr/lib/permafrost/open /usr/lib/permafrost/once permafrost-addons python3 /usr/lib/permafrost/py/addons.py"
+  }
+ },
+ "wlr/taskbar": {
+  "format": "{icon}",
+  "icon-size": 26,
+  "on-click": "minimize-raise",
+  "on-click-middle": "close",
+  "tooltip": false
+ },
+ "custom/keyboard": {
+  "format": "Keys",
+  "tooltip": false,
+  "on-click": "/usr/lib/permafrost/keyboard"
+ },
+ "network": {
+  "interval": 10,
+  "format-wifi": "Wi-Fi {signalStrength}%",
+  "format-ethernet": "Wired",
+  "format-disconnected": "No network",
+  "tooltip-format": "{essid} {ipaddr}",
+  "on-click": "/usr/lib/permafrost/wifi"
+ },
+ "wireplumber": {
+  "format": "Vol {volume}%",
+  "format-muted": "Muted",
+  "on-click": "pavucontrol",
+  "scroll-step": 5,
+  "max-volume": 100
+ },
+ "battery": {
+  "interval": 30,
+  "format": "Bat {capacity}%",
+  "format-charging": "Charging {capacity}%",
+  "states": {
+   "low": 15
+  }
+ },
+ "clock": {
+  "format": "{:%H:%M}",
+  "tooltip-format": "{:%A %d %B %Y}"
+ },
+ "custom/power": {
+  "format": "Power",
+  "tooltip": false,
+  "menu": "on-click",
+  "menu-file": "/etc/xdg/waybar/power.xml",
+  "menu-actions": {
+   "lock": "/usr/lib/permafrost/open /usr/lib/permafrost/power lock",
+   "sleep": "/usr/lib/permafrost/open /usr/lib/permafrost/power sleep",
+   "restart": "/usr/lib/permafrost/open /usr/lib/permafrost/power restart",
+   "off": "/usr/lib/permafrost/open /usr/lib/permafrost/power off"
+  }
+ }
+}

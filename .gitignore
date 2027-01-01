@@ -1,0 +1,8 @@
+*.img
+*.img.xz
+*.deb
+*.tar
+*.pyc
+__pycache__/
+.DS_Store
+._*

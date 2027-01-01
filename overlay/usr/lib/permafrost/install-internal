@@ -1,0 +1,69 @@
+#!/bin/bash
+# Move the running Permafrost onto the device's own drive, so it starts without the USB stick.
+#   install-internal check     look at the built-in drive and list personal files on it; changes nothing
+#   install-internal           check, ask, erase the built-in drive, copy everything across, prove the copy
+# The stick is only read, so it still starts afterwards and can be used to try again.
+set -euo pipefail; export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
+stop() { echo; echo "STOPPED: $*"; exit 1; }
+[ "$(id -u)" = 0 ] || stop "run this with sudo"
+. "${DEVICE_CONF:-/etc/permafrost/device.conf}"; [ "${BOOT:-none}" = depthcharge ] || stop "this only works on tablets that start the way Chromebooks do. This one (${NAME:-unknown}) was not set up by a Permafrost image."
+if [ "${INTERNAL:-auto}" = auto ]; then INTERNAL=$(/usr/lib/permafrost/hardware show | sed -n 's/^INTERNAL="\(.*\)"$/\1/p'); fi
+T=${INTERNAL:-}; [ -n "$T" ] || stop "could not tell which drive is the built-in one. Look with lsblk, then write it in /etc/permafrost/local.conf, for example: INTERNAL=/dev/mmcblk0"
+KS=${KPART_SECTORS:-65536}; RS=$((8192 + KS)); IU=${INTERNAL_ROOT:?}; KP=${KPART:-/usr/share/permafrost/internal.kpart}; M=/run/permafrost-install
+SRC=$(findmnt -no SOURCE /); SD=$(lsblk -no PKNAME "$SRC" | head -1); [ "$(lsblk -dno TYPE "$SRC")" != disk ] || SD=$(basename "$SRC"); [ -n "$SD" ] || stop "could not tell which drive Permafrost is running from"
+[ "/dev/$SD" != "$T" ] || stop "Permafrost is already running from the built-in drive. Nothing to do."
+[ -b "$T" ] || stop "the built-in drive ($T) was not found"
+case $T in *[0-9]) Q=${T}p;; *) Q=$T;; esac
+ZONE=$(blockdev --getsz "$T"); ROOTSZ=$(( (ZONE - RS - 2048) / 2048 * 2048 )); USED=$(df --output=used -m / | tail -1 | tr -d " ")
+[ $((ROOTSZ / 2048)) -gt $((USED * 13 / 10 + 500)) ] || stop "the built-in drive is too small"
+busy() { lsblk -nro MOUNTPOINTS "$T" | grep -q .; }
+clean() { mountpoint -q $M && umount $M; rmdir $M 2>/dev/null || true; }; trap clean EXIT; mkdir -p $M
+
+look() {
+  echo "Permafrost is running from: /dev/$SD ($(lsblk -dno SIZE,MODEL "/dev/$SD" | xargs))"
+  echo "Built-in drive:             $T ($(lsblk -dno SIZE "$T" | xargs))"; echo; echo "What is on the built-in drive now:"
+  local p fs opt found=0
+  for p in $(lsblk -nrpo NAME,TYPE "$T" | awk '$2=="part"{print $1}'); do
+    fs=$(blkid -p -o value -s TYPE "$p" 2>/dev/null || true); echo "  $p  $(lsblk -dno SIZE "$p" | xargs)  ${fs:-no files}  $(blkid -p -o value -s LABEL "$p" 2>/dev/null || true)"
+    case $fs in ext4) opt=ro,noload;; ext2|ext3|vfat|exfat|btrfs) opt=ro;; *) continue;; esac
+    mount -o $opt "$p" $M 2>/dev/null || { echo "      could not be read, so its files cannot be listed"; continue; }
+    if [ -r $M/etc/os-release ]; then echo "      system: $(. $M/etc/os-release; echo "${PRETTY_NAME:-unknown}")"; fi
+    if [ -d $M/home ]; then for h in $M/home/*/; do [ -d "$h" ] || continue; echo "      personal files of \"$(basename "$h")\": $(find "$h" -xdev -type f -not -path "$h.*" | wc -l) files outside hidden folders, $(du -shx "$h" | cut -f1) in all"
+      find "$h" -xdev -type f -not -path "$h.*" -printf '        %10s bytes  %TY-%Tm-%Td  %P\n' | sort -rn | head -40; found=1; done; fi
+    umount $M
+  done
+  [ $found = 1 ] || echo "  (no personal folders found)"
+}
+busy && stop "the built-in drive is open in another program. Close Files, eject the drive there, and try again."
+look; [ "${1:-}" != check ] || exit 0
+
+for t in cgpt mkfs.ext4 tar partx sha256sum; do command -v $t >/dev/null || stop "$t is missing"; done
+[ -s "$KP" ] && grep -aq "root=PARTUUID=$IU " "$KP" || stop "the startup package for the built-in drive is missing or wrong"
+[ "$(stat -c %s "$KP")" -le $((KS * 512)) ] || stop "the startup package is too big"
+BATTERY=$(cat /etc/permafrost/battery 2>/dev/null || true); B=/sys/class/power_supply/${BATTERY:-none}; if [ -r "$B/capacity" ] && [ "$(cat "$B/capacity")" -lt 30 ]; then stop "the battery is at $(cat "$B/capacity")%. Charge to at least 30% first (the stick needs the USB port)."; fi
+echo; echo "EVERYTHING on the built-in drive will be erased, including the system and files listed above."
+echo "It cannot be undone. This Permafrost, with your password, Wi-Fi and files, takes its place."; echo "The USB stick is not changed."
+echo; read -rp "Type ERASE to go ahead, or anything else to leave it alone: " A; [ "$A" = ERASE ] || { echo; echo "Nothing was changed."; exit 0; }
+if [ -z "${AWAKE:-}" ] && command -v systemd-inhibit >/dev/null; then systemd-inhibit --what=sleep:handle-lid-switch:handle-power-key:shutdown --who=Permafrost --why="Installing" sleep infinity & I=$!; trap 'kill $I 2>/dev/null || true; clean' EXIT; fi
+
+echo; echo "1 of 5  Preparing the drive..."; busy && stop "the built-in drive was opened by another program. Nothing was changed."
+for p in $(lsblk -nrpo NAME,TYPE "$T" | awk '$2=="part"{print $1}'); do wipefs -qa "$p"; partx -d "$p" "$T" 2>/dev/null || true; done
+cgpt create "$T"; cgpt boot -p "$T" >/dev/null; cgpt add -i 1 -b 8192 -s $KS -t kernel -l permafrost_kernel -P 10 -T 5 -S 1 "$T"
+cgpt add -i 2 -b $RS -s $ROOTSZ -t 0FC63DAF-8483-4772-8E79-3D69D8477DE4 -u "$IU" -l permafrost_root "$T"
+partx -a "$T" 2>/dev/null || true; partx -u "$T" 2>/dev/null || true; udevadm settle; for _ in $(seq 20); do [ -b "${Q}2" ] && break; sleep .5; done
+[ "$(cat "/sys/class/block/$(basename "${Q}2")/size")" = $ROOTSZ ] || stop "the new layout did not take effect. Restart from the stick and run this again."
+echo "2 of 5  Making the file system..."; mkfs.ext4 -q -F -L permafrost "${Q}2"; mount "${Q}2" $M
+echo "3 of 5  Copying Permafrost ($USED MB)..."; sync
+( while sleep 5; do printf '\r        %s%%  ' $(( $(df --output=used -m $M | tail -1) * 100 / USED )); done ) & W=$!
+set +e; tar -C / --one-file-system --numeric-owner --xattrs --acls --sparse --warning=no-file-ignored --exclude=./home/frost/permafrost-update --exclude=./lost+found -cf - . 2>/run/permafrost-tar.log | tar -C $M --numeric-owner --xattrs --acls -xpf - ; S=("${PIPESTATUS[@]}"); set -e
+kill $W 2>/dev/null || true; wait $W 2>/dev/null || true; printf '\r        done  \n'
+{ [ "${S[0]}" -le 1 ] && [ "${S[1]}" = 0 ]; } || { tail -5 /run/permafrost-tar.log; stop "copying failed. The stick still works; run this again."; } # 1 only means a log file grew while it was read
+mkdir -p $M/var/lib/permafrost; touch $M/var/lib/permafrost/grown; rm -f $M/var/lib/systemd/random-seed; sync; umount $M
+echo "4 of 5  Checking the copy..."; e2fsck -fn "${Q}2" >/dev/null 2>&1 || stop "the new file system has errors. The stick still works; run this again."
+echo 3 > /proc/sys/vm/drop_caches; mount -o ro "${Q}2" $M; ( cd /; find usr boot etc -xdev -type f -print0 | sort -z | xargs -0 sha256sum ) > /run/permafrost-sums
+( cd $M; sha256sum --quiet -c /run/permafrost-sums ) || stop "some files did not copy correctly. The stick still works; run this again."
+[ "$(find /home -xdev -type f -not -path '*/.cache/*' -not -path '/home/frost/permafrost-update/*' -not -path '*/.config/chromium/*' | wc -l)" -le "$(find $M/home -type f -not -path '*/.cache/*' | wc -l)" ] || stop "some personal files are missing from the copy. The stick still works; run this again."
+echo "        $(wc -l < /run/permafrost-sums) system files are identical"; umount $M
+echo "5 of 5  Making it startable..."; dd if="$KP" of="${Q}1" bs=1M conv=fsync status=none; echo 3 > /proc/sys/vm/drop_caches; cmp -n "$(stat -c %s "$KP")" "$KP" "${Q}1" || stop "the startup package did not write correctly. The stick still works; run this again."
+sync; cgpt show "$T" | grep -q 'priority=10 tries=5 successful=1' || stop "the startup settings are wrong. The stick still works; run this again."
+echo; echo "SUCCESS: Permafrost is on the built-in drive."; echo "Shut down, take out the stick, turn it on, and wait at the startup screen (or press Ctrl+D). Keep the stick as a spare."

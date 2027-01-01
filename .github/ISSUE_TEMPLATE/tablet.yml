@@ -1,0 +1,19 @@
+name: Tablet report
+description: It runs, it half runs, or it does not start. All three help the next person
+labels: [tablet]
+body:
+  - type: input
+    id: model
+    attributes: {label: Which tablet?, description: "The name on the back, and the year if you know it", placeholder: Lenovo Chromebook Duet 10.1 (2020)}
+    validations: {required: true}
+  - type: dropdown
+    id: route
+    attributes: {label: How did you install it?, options: [Image on a USB stick, Image on the built-in drive, On top of Debian 13, Not installed yet]}
+    validations: {required: true}
+  - type: textarea
+    id: check
+    attributes: {label: What the tablet check says, description: "Menu, Tablet check. Before installing: docs/INSTALL.md, step 1. It holds no names, addresses or serial numbers"}
+  - type: textarea
+    id: saw
+    attributes: {label: What did you see?, description: "Does touch line up? Is there sound? Does it wake from sleep? If it does not start: what is on the screen, and for how long?"}
+    validations: {required: true}

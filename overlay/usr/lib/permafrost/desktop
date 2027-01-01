@@ -1,0 +1,5 @@
+#!/bin/sh
+export XDG_CURRENT_DESKTOP=labwc:wlroots XDG_SESSION_TYPE=wayland MOZ_ENABLE_WAYLAND=1 QT_QPA_PLATFORM=wayland GTK_THEME=Adwaita:dark
+# This window-border helper never finishes opening SDL windows on this display system
+export SDL_VIDEO_DRIVER=wayland SDL_VIDEO_WAYLAND_ALLOW_LIBDECOR=0
+exec /usr/bin/labwc

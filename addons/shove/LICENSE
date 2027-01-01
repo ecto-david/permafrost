@@ -1,0 +1,13 @@
+Shove, an add-on for Permafrost
+Copyright (C) 2026 the Permafrost contributors
+
+You may redistribute and modify it
+under the terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later version.
+
+It comes with no warranty. The full text is in the LICENSE file at the top of
+https://github.com/ecto-david/permafrost and, on Debian and Permafrost,
+in /usr/share/common-licenses/GPL-3.
+
+It uses Ableton Link (GPL-2.0-or-later), SDL3 (Zlib), ALSA (LGPL-2.1-or-later) and nlohmann/json (MIT).
+Not made or endorsed by Ableton.

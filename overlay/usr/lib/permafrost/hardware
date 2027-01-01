@@ -1,0 +1,94 @@
+#!/usr/bin/python3 -I
+"""Work out this tablet's screen, battery and built-in drive, so one image fits several models. Runs as admin before the desktop starts.
+
+  hardware          write what was found where the desktop looks for it
+  hardware show     only print it
+
+/etc/permafrost/local.conf wins over device.conf, and both win over anything found here. Set something only when this guesses wrong.
+"""
+import glob, os, re, struct, sys
+ROOT = os.environ.get("PERMAFROST_TEST_ROOT", "")           # a pretend /sys and /proc, for the tests
+
+def read(path, default=""):
+    try:
+        with open(ROOT + path, errors="replace") as f: return f.read().strip("\0\n ")
+    except OSError: return default
+
+def number(path):
+    try: return int(read(path, "0"))
+    except ValueError: return 0
+
+def settings():
+    """device.conf as a dictionary. Plain NAME=value lines only."""
+    return dict(re.findall(r'^([A-Z_]+)="?([^"\n#]*?)"?\s*$', read("/etc/permafrost/device.conf") + "\n" + read("/etc/permafrost/local.conf"), re.M))
+
+def screen():
+    """Name of the built-in screen as the desktop knows it, such as DSI-1 or eDP-1. Falls back to any connected one."""
+    found = []
+    for p in sorted(glob.glob(ROOT + "/sys/class/drm/card*-*/status")):
+        if read(p[len(ROOT):]) == "connected": found.append(re.sub(r"^card\d+-", "", os.path.basename(os.path.dirname(p))))
+    return next((n for kind in ("DSI", "eDP", "LVDS", "DPI") for n in found if n.startswith(kind)), found[0] if found else "")
+
+def rotation():
+    """Which way to turn the picture. ARM tablets describe how the panel is mounted in their device tree, in degrees clockwise."""
+    for base, dirs, files in os.walk(ROOT + "/proc/device-tree"):
+        if "rotation" in files and "panel" in os.path.basename(base):
+            try:
+                with open(os.path.join(base, "rotation"), "rb") as f: turn = struct.unpack(">I", f.read(4))[0]
+            except (OSError, struct.error): continue
+            return {0: "normal", 90: "270", 180: "180", 270: "90"}.get(turn, "normal")
+    return "normal"
+
+def battery():
+    """The tablet's own battery. Skips pens, keyboards and supplies that only pretend to be a battery."""
+    best = None
+    for p in sorted(glob.glob(ROOT + "/sys/class/power_supply/*")):
+        d = p[len(ROOT):]; n = os.path.basename(p)
+        if read(d + "/type") != "Battery" or read(d + "/scope") == "Device" or read(d + "/present", "1") == "0": continue
+        score = (number(d + "/charge_full") > 0 or number(d + "/energy_full") > 0, number(d + "/capacity") > 0)
+        if best is None or score > best[0]: best = (score, n)
+    return best[1] if best else ""
+
+def running_from():
+    """Name of the drive Permafrost is running from."""
+    if ROOT: return read("/running-from")
+    try:
+        dev = os.stat("/").st_dev; p = os.path.realpath(f"/sys/dev/block/{os.major(dev)}:{os.minor(dev)}")
+        return os.path.basename(os.path.dirname(p) if os.path.exists(p + "/partition") else p)
+    except OSError: return ""
+
+def drive():
+    """The built-in drive, only when there is exactly one candidate: not removable, not USB, not the SD card, not the drive in use."""
+    used, found = running_from(), []
+    for p in sorted(glob.glob(ROOT + "/sys/block/*")):
+        n = os.path.basename(p); d = "/sys/block/" + n
+        if not re.fullmatch(r"mmcblk\d+|nvme\d+n\d+|sd[a-z]+", n) or n == used or read(d + "/removable") == "1" or "/usb" in os.path.realpath(p): continue
+        if n.startswith("mmcblk") and read(d + "/device/type", "MMC") != "MMC": continue
+        if number(d + "/size") < 8 * 1024 * 2048: continue                    # under 8 GB: a boot area or a small extra chip
+        found.append("/dev/" + n)
+    return found[0] if len(found) == 1 else ""
+
+def replace(path, text):
+    try:
+        with open(ROOT + path) as f:
+            if f.read() == text: return
+    except OSError: pass
+    with open(ROOT + path + ".new", "w") as f: f.write(text)
+    os.chmod(ROOT + path + ".new", 0o644); os.replace(ROOT + path + ".new", ROOT + path)
+
+def main():
+    s = settings(); auto = lambda k, find: s[k] if s.get(k, "auto") not in ("", "auto") else find()
+    dmi = " ".join(filter(None, (read("/sys/class/dmi/id/sys_vendor"), read("/sys/class/dmi/id/product_name"))))
+    r = {"MODEL": read("/proc/device-tree/model") or dmi or "unknown", "OUTPUT": auto("OUTPUT", screen), "ROTATE": auto("ROTATE", rotation),
+         "SCALE": s.get("SCALE") or "auto", "BATTERY": auto("BATTERY", battery), "INTERNAL": auto("INTERNAL", drive)}
+    r = {k: re.sub(r"[^\w ./:+,()-]", "", v) for k, v in r.items()}          # these lines are read by shell scripts
+    if sys.argv[1:] == ["show"]: print("\n".join(f'{k}="{v}"' for k, v in r.items())); return
+    os.makedirs(ROOT + "/run/permafrost", exist_ok=True); replace("/run/permafrost/hardware.conf", "".join(f'{k}="{v}"\n' for k, v in r.items()))
+    if r["OUTPUT"]:                                                          # touch belongs to this screen
+        rc = read("/etc/xdg/labwc/rc.xml")
+        if rc: replace("/etc/xdg/labwc/rc.xml", re.sub(r'mapToOutput="[^"]*"', f'mapToOutput="{r["OUTPUT"]}"', rc) + "\n")
+    if r["BATTERY"] != read("/etc/permafrost/battery"):
+        replace("/etc/permafrost/battery", r["BATTERY"] + "\n")
+        if not ROOT: os.spawnl(os.P_WAIT, "/usr/lib/permafrost/addons-changed", "addons-changed")
+
+if __name__ == "__main__": main()

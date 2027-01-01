@@ -1,0 +1,4 @@
+#!/bin/sh
+# Ask for a password until one exists
+passwd -S frost 2>/dev/null | grep -q ' P ' && exit 0
+sudo -n -l /usr/lib/permafrost/set-password >/dev/null 2>&1 && exec foot --title "Welcome" --window-size-chars 90x18 sudo -n /usr/lib/permafrost/set-password

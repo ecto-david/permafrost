@@ -1,0 +1,9 @@
+[Unit]
+Description=Use the whole drive (first start only)
+After=local-fs.target
+ConditionPathExists=!/var/lib/permafrost/grown
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/permafrost/grow
+[Install]
+WantedBy=multi-user.target

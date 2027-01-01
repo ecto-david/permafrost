@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Rotate screen
+Exec=/usr/lib/permafrost/rotate next
+Icon=permafrost-rotate
+Categories=Settings;

@@ -1,0 +1,3 @@
+#!/bin/sh
+# Open the app launcher, or close it if it is already open
+pkill -x fuzzel || exec fuzzel

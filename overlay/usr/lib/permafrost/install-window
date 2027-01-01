@@ -1,0 +1,2 @@
+#!/bin/sh
+sudo /usr/lib/permafrost/install-internal; echo; printf 'Press Enter to close this window. '; read -r _

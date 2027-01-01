@@ -1,0 +1,12 @@
+#!/bin/sh
+# Stretch the partition Permafrost is running from to the end of its own drive. Touches no other drive.
+set -e
+PART=$(findmnt -no SOURCE /); NAME=$(basename "$PART"); DISK=$(lsblk -no PKNAME "$PART" | head -1); N=$(cat "/sys/class/block/$NAME/partition")
+[ -n "$DISK" ] && [ -n "$N" ]
+# only when it is the last partition
+LAST=$(cat /sys/class/block/"$DISK"/"$DISK"*/partition | sort -n | tail -1); [ "$N" = "$LAST" ]
+sfdisk --no-reread --relocate gpt-bak-std "/dev/$DISK"
+echo ', +' | sfdisk --no-reread --no-tell-kernel -N "$N" "/dev/$DISK"
+partx -u --nr "$N" "/dev/$DISK"
+resize2fs "$PART"
+mkdir -p /var/lib/permafrost; touch /var/lib/permafrost/grown

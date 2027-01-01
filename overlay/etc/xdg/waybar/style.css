@@ -1,0 +1,11 @@
+* { font-family: Inter; font-size: 15px; border: none; border-radius: 0; min-height: 0; }
+window#waybar { background: #15212c; color: #e8f2f7; }
+#custom-menu, #custom-power, #custom-keyboard, #network, #wireplumber, #battery, #clock, #tray { padding: 0 12px; margin: 5px 1px; border-radius: 4px; background: #223747; }
+#custom-menu { padding: 0 20px; background: #8edcf0; color: #0c141c; margin-left: 5px; }
+#custom-power { margin-right: 5px; }
+#battery.low:not(.charging) { background: #ffbe6e; color: #0c141c; }
+#taskbar button { padding: 0 9px; margin: 5px 1px; border-radius: 4px; color: #91a8b6; background: transparent; }
+#taskbar button.active { background: #2f5068; color: #e8f2f7; }
+menu { background: #15212c; color: #e8f2f7; border: 1px solid #3b5a70; }
+menuitem { padding: 12px 22px; }
+menuitem:hover { background: #223747; }

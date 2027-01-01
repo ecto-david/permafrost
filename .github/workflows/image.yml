@@ -1,0 +1,36 @@
+name: Build an image
+on:
+  workflow_dispatch:
+    inputs:
+      device:
+        description: Device family (see docs/DEVICES.md)
+        type: choice
+        options: [kukui, trogdor, corsola, asurada, cherry]
+        default: kukui
+      addons:
+        description: Add-ons to put in, separated by spaces (shove ko2-samples). Leave empty for none
+        default: ""
+permissions: {contents: read}
+jobs:
+  image:
+    name: ${{ inputs.device }}
+    runs-on: ubuntu-24.04-arm
+    container:
+      image: debian:trixie
+      options: --privileged -v /dev:/dev
+    timeout-minutes: 60
+    steps:
+      - run: apt-get -qq update && apt-get install -y --no-install-recommends git ca-certificates >/dev/null
+      - uses: actions/checkout@v4
+      - run: build/setup.sh
+      - name: Build
+        env:
+          DEVICE: ${{ inputs.device }}
+          ADDONS: ${{ inputs.addons }}
+        run: |
+          mkdir out
+          build/build.sh --device "$DEVICE" --addons "$ADDONS" --out "$PWD/out/permafrost-$(cat VERSION)-$DEVICE.img"
+      - name: Make it smaller
+        run: cd out && xz -T0 -3 ./*.img && rm ./*.sha256 && sha256sum ./*.xz > SHA256SUMS && ls -la
+      - uses: actions/upload-artifact@v4
+        with: {name: "permafrost-${{ inputs.device }}", path: out/, compression-level: 0, retention-days: 30}

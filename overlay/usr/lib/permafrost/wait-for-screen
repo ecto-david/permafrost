@@ -1,0 +1,9 @@
+#!/bin/sh
+# Hold the desktop until a connected screen exists (up to 20 s), so it cannot start too early
+i=0
+while [ $i -lt 200 ]; do
+  grep -qx connected /sys/class/drm/card*-*/status 2>/dev/null && exit 0
+  sleep 0.1; i=$((i+1))
+done
+echo "no connected screen found after 20 s" >&2
+exit 1

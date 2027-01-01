@@ -1,0 +1,117 @@
+#!/usr/bin/python3
+"""Try Permafrost without a tablet: starts a built system in a pretend ARM computer with a touch screen.
+Run as root on the machine where build/build.sh ran. Needs: sudo apt install qemu-system-arm
+
+  emulate start [system folder]      start it (default: the last build). Everything it writes is thrown away.
+                                     PUT="file ..." in front copies files into its /opt/files
+  emulate run "command" [seconds]    run a command as the user "frost" and print what it says
+  emulate shot picture.png           save what is on the screen
+  emulate tap 0.5 0.5                touch the screen there (0 to 1, from the top left of the upright tablet)
+  emulate off                        ask it to shut down, and show its last words
+  emulate stop                       pull the plug
+
+It uses Debian's own kernel, so it says nothing about a tablet's drivers. Everything above the kernel is the real thing."""
+import glob, json, os, re, shutil, socket, subprocess, sys, time
+B = os.environ.get("BUILD_DIR", "/var/tmp/permafrost-build"); T = B + "/emulator"
+def sh(c, **k): return subprocess.run(["bash", "-euo", "pipefail", "-c", c], check=True, **k)
+
+def kernel():
+    d = B + "/emulator-kernel"
+    if not glob.glob(d + "/boot/vmlinuz-*"):
+        print("Fetching Debian's kernel, once..."); shutil.rmtree(d, ignore_errors=True); os.makedirs(d)
+        sh(f"cd {d}; apt-get -qq update; P=$(apt-cache depends linux-image-arm64 | sed -n 's/.*Depends: \\(linux-image-[0-9].*\\)/\\1/p' | head -1); apt-get download -qq $P; dpkg -x *.deb .; rm -f *.deb")
+    k = glob.glob(d + "/boot/vmlinuz-*")[0]; return d, k, k.split("vmlinuz-")[1]
+
+def start(system):
+    stop(); d, k, v = kernel(); shutil.rmtree(T, ignore_errors=True); os.makedirs(T + "/m"); mod = next(p for p in (d + "/usr/lib/modules", d + "/lib/modules") if os.path.isdir(p))
+    sh(f"""cd {T}; truncate -s 3G root.img; mke2fs -q -t ext4 -d {system} root.img; mount -o loop root.img m; trap 'umount {T}/m/proc 2>/dev/null || true; umount {T}/m' EXIT
+    echo 'frost:permafrost' | chroot m chpasswd; mkdir -p m/usr/lib/modules m/opt/files; cp -a {mod}/{v} m/usr/lib/modules/; cp {d}/boot/config-{v} m/boot/; for f in {os.environ.get('PUT', '')}; do cp -r "$f" m/opt/files/; done
+    cp -r {os.path.dirname(os.path.abspath(__file__))} m/opt/tests; chown -R 1000:1000 m/opt; mkdir -p m/var/lib/permafrost; touch m/var/lib/permafrost/grown
+    mkdir -p m/etc/systemd/system/permafrost.service.d m/etc/systemd/user/frost-midid.service.d
+    printf '[Service]\\nEnvironment=WLR_RENDERER=pixman SDL_RENDER_DRIVER=software FM1_FLASHER=/opt/tests/pretend_flasher\\n' > m/etc/systemd/system/permafrost.service.d/emulator.conf
+    printf '[Service]\\nEnvironment=FROST_MIDI_TEST=1\\n' > m/etc/systemd/user/frost-midid.service.d/emulator.conf
+    printf 'frost ALL=(root) NOPASSWD: ALL\\n' > m/etc/sudoers.d/zz-emulator; chmod 440 m/etc/sudoers.d/zz-emulator
+    printf 'virtio_pci\\nvirtio_blk\\nvirtio_gpu\\nvirtio_net\\next4\\n' >> m/etc/initramfs-tools/modules; mount -t proc proc m/proc; chroot m depmod {v}; chroot m update-initramfs -c -k {v} >/dev/null 2>&1
+    cp m/boot/initrd.img-{v} initrd; zcat -f {k} > kernel
+    ln -sf ../testshell.service m/etc/systemd/system/multi-user.target.wants/testshell.service; ln -sf /dev/null m/etc/systemd/system/serial-getty@ttyAMA0.service
+    cat > m/etc/systemd/system/testshell.service""" + " <<'X'\n" + """[Unit]
+After=permafrost.service
+[Service]
+User=frost
+PAMName=login
+WorkingDirectory=/opt/tests
+Environment=XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-0 GTK_THEME=Adwaita:dark SDL_VIDEO_DRIVER=wayland SDL_VIDEO_WAYLAND_ALLOW_LIBDECOR=0 SDL_RENDER_DRIVER=software FM1_FLASHER=/opt/tests/pretend_flasher FROST_MIDI_TEST=1 PYTHONUNBUFFERED=1 XDG_CURRENT_DESKTOP=labwc:wlroots
+LimitRTPRIO=90
+ExecStartPre=+-/bin/sh -c 'N=$(ls /sys/class/net | grep -v lo | head -1); ip addr add 10.0.2.15/24 dev $N; ip link set $N up; ip route add default via 10.0.2.2; resolvectl dns $N 10.0.2.3; resolvectl domain $N ~.'
+ExecStart=/bin/bash -c 'stty -echo -onlcr; echo SHELL-READY; exec bash --norc --noprofile'
+StandardInput=tty-force
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/ttyAMA0
+Restart=always
+[Install]
+WantedBy=multi-user.target
+X
+""")
+    sh(f"cd {T}; qemu-system-aarch64 -M virt -cpu cortex-a72 -smp 3 -m 1400 -display none -netdev user,id=n -device virtio-net-pci,netdev=n,romfile= -serial unix:serial,server=on,wait=off -qmp unix:qmp,server=on,wait=off "
+       "-kernel kernel -initrd initrd -append 'root=/dev/vda rootwait rw loglevel=3 console=tty1 console=ttyAMA0' -snapshot -drive if=none,id=d,file=root.img,format=raw -device virtio-blk-pci,drive=d "
+       "-device virtio-gpu-pci,xres=1200,yres=1920 -device virtio-multitouch-pci -device virtio-keyboard-pci -audiodev none,id=a -device intel-hda -device hda-duplex,audiodev=a -daemonize -pidfile pid")
+    # Only listen until the shell speaks: typing at a pretend serial port before the system opens it jams it for good
+    c, b, until = serial(), b"", time.time() + 90
+    while b"SHELL-READY" not in b and time.time() < until:
+        try: b += c.recv(65536)
+        except TimeoutError: pass
+    c.close()
+    if b"SHELL-READY" in b:
+        for _ in range(8):
+            if "ready-yes" in run("pgrep -x waybar >/dev/null && pgrep -x frost-desktop >/dev/null && echo ready-yes || sleep 2", 8): print("It is running."); return
+    qmp(("screendump", {"filename": T + "/failed.png", "format": "png"})); print("\n".join(clean(b).splitlines()[-15:])); sys.exit(f"It did not finish starting. Its screen is in {T}/failed.png")
+
+def serial():
+    s = socket.socket(socket.AF_UNIX); s.connect(T + "/serial"); s.settimeout(1); return s
+def clean(b): return re.sub(r"\x1b\[[0-9;?]*[a-zA-Z]|\r", "", b.decode(errors="replace"))
+def run(command, seconds=60):
+    s = serial(); mark = f"END{time.time_ns()}"; s.sendall(f"\n{command}\necho \"{mark[:3]}\"\"{mark[3:]} $?\"\n".encode()); b, until = b"", time.time() + seconds
+    while time.time() < until and not re.search(mark.encode() + rb" \d+", b):
+        try: b += s.recv(65536)
+        except TimeoutError: pass
+    t = clean(b); done = re.search(mark + r" (\d+)", t); t = re.sub(r"(?m)^(bash-[\d.]+[$#] |frost@\S+[$#] )+", "", t.split(mark)[0]).strip("\n")
+    return t + ("" if done else "\n(no answer in time)") + (f"\n(exit {done[1]})" if done and done[1] != "0" else "")
+
+def qmp(*commands):
+    s = socket.socket(socket.AF_UNIX); s.connect(T + "/qmp"); f = s.makefile("rw"); f.readline()
+    for name, a in (("qmp_capabilities", {}),) + commands:
+        f.write(json.dumps({"execute": name, "arguments": a}) + "\n"); f.flush()
+        while True:
+            r = json.loads(f.readline())
+            if "error" in r: sys.exit(r["error"]["desc"])
+            if "return" in r: break
+def tap(x, y):
+    def event(kind): return ("input-send-event", {"events": [{"type": "mtt", "data": {"type": kind, "slot": 0, "tracking-id": 0 if kind != "end" else -1, "axis": "x", "value": 0}}] +
+        ([{"type": "mtt", "data": {"type": "data", "slot": 0, "tracking-id": 0, "axis": a, "value": int(v * 32767)}} for a, v in (("x", x), ("y", y))] if kind != "end" else []) + [{"type": "btn", "data": {"button": "touch", "down": kind != "end"}}]})
+    qmp(event("begin")); time.sleep(.08); qmp(event("end"))
+
+def pid():
+    try: p = int(open(T + "/pid").read()); os.kill(p, 0); return p
+    except (OSError, ValueError): return None
+def stop():
+    if p := pid(): os.kill(p, 15); time.sleep(1)
+def off():
+    s = serial(); s.sendall(b"\nsudo dmesg -n 7; sudo systemctl poweroff\n"); b, until = b"", time.time() + 90
+    while time.time() < until and pid():
+        try: d = s.recv(65536)
+        except TimeoutError: continue
+        if not d: break
+        b += d
+    print("\n".join(clean(b).splitlines()[-12:])); print("It is off." if not pid() else "It is still running.")
+
+if __name__ == "__main__":
+    a = sys.argv[1:]
+    if not a or a[0] not in ("start", "run", "shot", "tap", "off", "stop"): print(__doc__); sys.exit(2)
+    if os.geteuid(): sys.exit("Run this with sudo")
+    if a[0] == "start": start(os.path.abspath(a[1]) if len(a) > 1 else B + "/root")
+    elif a[0] == "run": print(run(a[1], float(a[2]) if len(a) > 2 else 60))
+    elif a[0] == "shot": qmp(("screendump", {"filename": os.path.abspath(a[1]), "format": "png"}))
+    elif a[0] == "tap": tap(float(a[1]), float(a[2]))
+    elif a[0] == "off": off()
+    elif a[0] == "stop": stop()

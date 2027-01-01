@@ -1,0 +1,4 @@
+# FM-1 in its install mode (USB disk "WL82 UBOOT1.00", 4C4A:8057): let the person at the device use it. From M-Flasher (MIT).
+SUBSYSTEM=="usb", ATTR{idVendor}=="4c4a", ATTR{idProduct}=="8057", TAG+="uaccess"
+# It looks like an empty disk: keep the file manager away from it
+SUBSYSTEM=="block", ENV{ID_VENDOR_ID}=="4c4a", ENV{ID_MODEL_ID}=="8057", ENV{UDISKS_IGNORE}="1"

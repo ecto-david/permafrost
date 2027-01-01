@@ -1,0 +1,15 @@
+#!/bin/sh
+# rotate apply | rotate next : turn the picture, set the size of things, and remember the choice
+F=$HOME/.config/permafrost/rotation; ROTATE=normal; SCALE=auto; OUTPUT=
+[ -r /run/permafrost/hardware.conf ] && . /run/permafrost/hardware.conf
+R=$ROTATE; [ -s "$F" ] && R=$(cat "$F")
+if [ "$1" = next ]; then
+  case "$R" in normal) R=90;; 90) R=180;; 180) R=270;; *) R=normal;; esac
+  mkdir -p "$(dirname "$F")"; echo "$R" > "$F"
+fi
+INFO=$(wlr-randr)
+echo "$INFO" | grep -q "^${OUTPUT:-none} " || OUTPUT=$(echo "$INFO" | awk '/^[^ ]/{print $1; exit}')
+# Things should be about the same size on every tablet: 150 dots per inch is scale 1, in steps of a quarter
+[ "$SCALE" != auto ] || SCALE=$(echo "$INFO" | awk -v o="$OUTPUT" '/^[^ ]/{on=($1==o)} on&&/Physical size:/{split($3,m,"x")} on&&/current/{split($1,p,"x")}
+  END{s=1; if (m[1]>40 && m[2]>40 && p[1]>0) s=int(p[1]/(m[1]/25.4)/150*4+.5)/4; if (s<1) s=1; if (s>3) s=3; print s}')
+exec wlr-randr --output "$OUTPUT" --transform "$R" --scale "$SCALE"

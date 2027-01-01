@@ -1,0 +1,9 @@
+# A Debian 13 virtual machine for building Permafrost on a Mac with Apple silicon. docs/INSTALL.md shows how to start it.
+base: template:debian-13
+vmType: vz
+arch: aarch64
+cpus: 4
+memory: 4GiB
+disk: 40GiB
+containerd: {system: false, user: false}
+ssh: {loadDotSSHPubKeys: false}

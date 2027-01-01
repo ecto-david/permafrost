@@ -1,0 +1,2 @@
+# Music apps may block deep CPU sleep while playing
+KERNEL=="cpu_dma_latency", GROUP="audio", MODE="0660"

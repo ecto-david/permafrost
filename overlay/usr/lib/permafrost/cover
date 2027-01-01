@@ -1,0 +1,24 @@
+#!/usr/bin/python3 -IS
+# On ChromeOS tablets: tell the controller chip whether to watch the cover.
+#   cover ignore   the cover counts as open until the next start, so opening it cannot turn the tablet on
+#   cover normal   the real cover is watched again, for sleep
+# The chip only keeps this in memory and forgets it when it restarts. Command 0x2C is EC_CMD_FORCE_LID_OPEN.
+import fcntl, os, struct, sys, time
+CMD, IOCTL, DEV = 0x2C, 0xC014EC00, os.environ.get("COVER_DEV", "/dev/cros_ec")
+def say(t):
+    try:
+        with open("/dev/kmsg", "w") as k: k.write("permafrost-cover: " + t + "\n")
+    except OSError: print(t)
+def send(fd, on):  # version, command, bytes out, bytes in, result, then the data
+    b = bytearray(struct.pack("<5IB", 0, CMD, 1, 0, 0xFF, on)); fcntl.ioctl(fd, IOCTL, b); return struct.unpack_from("<I", b, 16)[0]
+if __name__ == "__main__":
+    if sys.argv[1:] not in (["ignore"], ["normal"]): sys.exit("usage: cover ignore|normal")
+    want = sys.argv[1]
+    for _ in range(1 if want == "ignore" else 30):
+        if os.path.exists(DEV): break
+        time.sleep(.1)
+    try:
+        fd = os.open(DEV, os.O_RDWR | os.O_CLOEXEC); r = send(fd, want == "ignore"); os.close(fd)
+        say(want + (" set" if r == 0 else " refused by the chip, code %d" % r))
+    except FileNotFoundError: say("no controller chip here, nothing to do")
+    except OSError as e: say(want + " failed: " + str(e))

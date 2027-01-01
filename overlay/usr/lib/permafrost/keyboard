@@ -1,0 +1,2 @@
+#!/bin/sh
+pkill -RTMIN -x wvkbd-mobintl || exec wvkbd-mobintl -L 330 --bg 0c141c --fg 223747 --fg-sp 15212c

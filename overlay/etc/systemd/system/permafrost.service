@@ -1,0 +1,31 @@
+[Unit]
+Description=Permafrost desktop
+After=systemd-user-sessions.service systemd-logind.service dbus.socket
+Wants=dbus.socket
+Conflicts=getty@tty1.service
+
+[Service]
+User=frost
+PAMName=login
+WorkingDirectory=/home/frost
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+StandardInput=tty-fail
+StandardOutput=journal
+StandardError=journal
+UtmpIdentifier=tty1
+UtmpMode=user
+# Lets music apps ask for real-time priority and keep their memory resident
+LimitRTPRIO=90
+LimitMEMLOCK=infinity
+ExecStartPre=/usr/lib/permafrost/wait-for-screen
+# As admin: find out which screen and battery this tablet has
+ExecStartPre=-+/usr/lib/permafrost/hardware
+ExecStart=/usr/lib/permafrost/desktop
+Restart=always
+RestartSec=2
+TimeoutStopSec=8
+
+[Install]
+WantedBy=graphical.target

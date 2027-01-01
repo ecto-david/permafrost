@@ -1,0 +1,13 @@
+{
+  "id": "fm1-firmware",
+  "name": "FM-1 Firmware",
+  "summary": "Keep, back up and switch firmware on an M-VAVE FM-1",
+  "version": "1.0",
+  "author": "ecto-david",
+  "license": "GPL-3.0-or-later, with M-Flasher (MIT)",
+  "homepage": "https://github.com/ecto-david/permafrost",
+  "gear": "M-VAVE FM-1",
+  "run": "python3 fm1.py",
+  "app_id": "frost-fm1",
+  "compiled": true
+}

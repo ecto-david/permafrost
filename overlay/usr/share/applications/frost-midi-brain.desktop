@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=MIDI Brain
+Comment=One clock for all your gear
+Exec=/usr/lib/permafrost/once frost-midi-brain python3 /usr/lib/permafrost/py/midi_brain.py
+Icon=permafrost-midi
+Categories=AudioVideo;Audio;
+StartupWMClass=frost-midi-brain

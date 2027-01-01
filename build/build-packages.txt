@@ -1,0 +1,4 @@
+# What compiling Permafrost's own programs needs
+gcc g++ pkg-config libwayland-bin libwayland-dev libsdl3-dev libsdl3-ttf-dev libasound2-dev libgtk-3-dev libgtk-layer-shell-dev libgtk-session-lock-dev ableton-link-dev libasio-dev nlohmann-json3-dev
+# What making images needs
+[image] mmdebstrap depthcharge-tools vboot-kernel-utils vboot-utils cgpt u-boot-tools device-tree-compiler xz-utils zstd curl git e2fsprogs python3

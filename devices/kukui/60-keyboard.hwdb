@@ -1,0 +1,13 @@
+# Duet keyboard cover: make the top row do what is printed on it
+# (the ending picks the keyboard and leaves out the trackpad, which has the same ID)
+evdev:input:b0003v18D1p503C*-e0,1,4,14,*
+ KEYBOARD_KEY_7003a=back
+ KEYBOARD_KEY_7003b=forward
+ KEYBOARD_KEY_7003c=refresh
+ KEYBOARD_KEY_7003d=f11
+ KEYBOARD_KEY_7003f=brightnessdown
+ KEYBOARD_KEY_70040=brightnessup
+ KEYBOARD_KEY_70041=mute
+ KEYBOARD_KEY_70042=volumedown
+ KEYBOARD_KEY_70043=volumeup
+ KEYBOARD_KEY_70068=coffee

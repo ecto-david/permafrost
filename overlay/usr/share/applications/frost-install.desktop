@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Install on this device
+Comment=Put Permafrost on the built-in drive
+Exec=/usr/lib/permafrost/once frost-install foot --app-id frost-install --title "Install Permafrost" --window-size-chars 96x26 /usr/lib/permafrost/install-window
+Icon=permafrost-install
+Categories=System;
+StartupWMClass=frost-install

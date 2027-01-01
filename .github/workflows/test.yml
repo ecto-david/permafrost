@@ -1,0 +1,51 @@
+name: Checks
+on: [push, pull_request]
+permissions: {contents: read}
+jobs:
+  checks:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: Intel/AMD, on: ubuntu-24.04}
+          - {name: ARM, on: ubuntu-24.04-arm}
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.on }}
+    container: debian:trixie
+    timeout-minutes: 20
+    steps:
+      - run: apt-get -qq update && apt-get install -y --no-install-recommends git ca-certificates python3 dpkg-dev >/dev/null
+      - uses: actions/checkout@v4
+      - name: Scripts
+        run: |
+          for f in build/*.sh devices/*.sh install-on-debian.sh addons/*/build.sh; do bash -n "$f" || exit 1; done
+          sh -n tools/permafrost-check; python3 -m json.tool addons/catalogue.json >/dev/null
+          for a in addons/*/; do tools/permafrost-addon check "$a" || exit 1; done
+      - name: Hardware detection
+        run: python3 tests/test_hardware.py
+      - name: Add-on tool
+        run: python3 tests/test_addons.py
+      - name: Programs compile
+        run: |
+          build/packages.sh build/build-packages.txt | xargs apt-get install -y --no-install-recommends >/dev/null
+          build/compile.sh /tmp/out
+          tools/permafrost-addon pack addons/shove /tmp/addons
+  on-debian:
+    name: Install on Debian 13
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install on a plain Debian that is running, then undo it
+        run: |
+          sudo apt-get -qq update && sudo apt-get install -y --no-install-recommends systemd-container debootstrap >/dev/null
+          sudo debootstrap --variant=minbase --include=systemd,systemd-sysv,dbus,sudo,procps,network-manager,lightdm,ca-certificates trixie /var/lib/machines/deb >/dev/null
+          sudo cp -r . /var/lib/machines/deb/opt/permafrost
+          sudo systemd-nspawn -q -D /var/lib/machines/deb -M deb --boot --resolv-conf=copy-host >/dev/null 2>&1 &
+          for i in $(seq 30); do sleep 1; sudo systemctl -M deb is-system-running 2>/dev/null | grep -qE "running|degraded" && break; done
+          go() { sudo systemd-run -q -M deb --pipe --wait "$@"; }
+          go /opt/permafrost/install-on-debian.sh --yes
+          go systemctl is-enabled permafrost.service
+          go /usr/bin/permafrost-addon list
+          go /opt/permafrost/install-on-debian.sh --undo
+          go systemctl is-enabled lightdm.service

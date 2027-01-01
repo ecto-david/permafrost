@@ -1,0 +1,3 @@
+#!/bin/sh
+F="$HOME/Documents/Tablet check.md"; permafrost-check | tee "$F"
+printf '\nSaved as Documents/Tablet check.md. You can share it at\nhttps://github.com/ecto-david/permafrost/issues\n\nPress Enter to close this window. '; read -r _

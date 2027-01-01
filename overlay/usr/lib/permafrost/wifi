@@ -1,0 +1,5 @@
+#!/bin/sh
+# Open the Wi-Fi settings of whichever program looks after the network here
+if command -v iwgtk >/dev/null && ! systemctl -q is-active NetworkManager; then exec iwgtk; fi
+command -v nm-connection-editor >/dev/null && exec nm-connection-editor
+exec foot --title "Wi-Fi settings" nmtui

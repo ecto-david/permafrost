@@ -1,0 +1,9 @@
+/usr/lib/permafrost/rotate apply
+dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE >/dev/null 2>&1
+/usr/lib/permafrost/desktop-icons >/dev/null 2>&1 &
+waybar >/dev/null 2>&1 &
+lxpolkit >/dev/null 2>&1 &
+# Screen off after 10 idle minutes, back on at a touch or key; lock before every sleep
+swayidle -w timeout 600 'wlopm --off "*"' resume 'wlopm --on "*"' before-sleep /usr/lib/permafrost/lock lock /usr/lib/permafrost/lock after-resume 'wlopm --on "*"' >/dev/null 2>&1 &
+/usr/lib/permafrost/first-start &
+/usr/lib/permafrost/preload &

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Tablet check
+Comment=What works on this tablet, ready to share
+Exec=/usr/lib/permafrost/once permafrost-check foot --app-id permafrost-check --title "Tablet check" --window-size-chars 110x40 /usr/lib/permafrost/check-window
+Icon=permafrost-timing
+Categories=System;
+StartupWMClass=permafrost-check

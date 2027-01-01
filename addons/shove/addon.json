@@ -1,0 +1,18 @@
+{
+  "id": "shove",
+  "name": "Shove",
+  "summary": "Play in key, build chords and sequence on touch pads",
+  "version": "1.0",
+  "author": "ecto-david",
+  "license": "GPL-3.0-or-later",
+  "homepage": "https://github.com/ecto-david/permafrost",
+  "gear": "Any MIDI instrument, or a computer with Ableton Live 12 or later",
+  "run": "frost-shove",
+  "app_id": "frost-shove",
+  "compiled": true,
+  "depends": [
+    "libsdl3-0",
+    "libsdl3-ttf0",
+    "libasound2t64"
+  ]
+}

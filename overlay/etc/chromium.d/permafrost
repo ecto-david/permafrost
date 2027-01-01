@@ -1,0 +1,2 @@
+# Temporary web files stay in memory (saves writing to a slow drive), and tabs share fewer processes
+export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --ozone-platform=wayland --password-store=basic --disk-cache-dir=${XDG_RUNTIME_DIR:-/tmp}/chromium-cache --disk-cache-size=134217728 --renderer-process-limit=4 --start-maximized"

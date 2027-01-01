@@ -1,0 +1,259 @@
+#!/usr/bin/python3 -I
+"""Permafrost add-ons: make them, install them, remove them.
+
+  permafrost-addon list                 what can be installed, and what is
+  permafrost-addon info <name>          details of one add-on
+  permafrost-addon install <what>       a name from the list, a folder with an addon.json, or a .deb file
+  permafrost-addon remove <name>        take it off again (files you made with it are kept)
+  permafrost-addon update               bring installed add-ons up to the versions in the list
+  permafrost-addon check <folder>       is this folder a proper add-on?
+  permafrost-addon pack <folder> [out]  turn a folder into a .deb others can install
+
+An add-on is an ordinary Debian package named permafrost-addon-<id>, made from a small folder. See docs/ADDONS.md.
+"""
+import hashlib, json, os, re, shlex, shutil, subprocess, sys, tempfile, urllib.request
+
+PREFIX = "permafrost-addon-"
+ROOT = "/usr/lib/permafrost/addons"                       # where installed add-ons live, one folder each
+CATALOGUE = os.environ.get("PERMAFROST_CATALOGUE", "https://raw.githubusercontent.com/ecto-david/permafrost/main/addons/catalogue.json")
+BUNDLED = os.environ.get("PERMAFROST_BUNDLED", "/usr/share/permafrost/catalogue.json")   # the list as it was when Permafrost was built
+MAX_DOWNLOAD = 200 * 1024 * 1024
+FIELDS = {  # name: (required, pattern)
+    "id": (True, r"[a-z][a-z0-9-]{1,39}"), "name": (True, r".{1,40}"), "summary": (True, r".{1,120}"),
+    "version": (True, r"[0-9][0-9A-Za-z.+~]{0,30}"), "author": (True, r".{1,80}"), "license": (True, r".{1,80}"),
+    "run": (True, r".{1,300}"), "homepage": (False, r"https://\S{1,200}"), "gear": (False, r".{0,160}"),
+    "app_id": (False, r"[A-Za-z][A-Za-z0-9._-]{1,60}"), "category": (False, r"[A-Za-z;]{1,80}")}
+
+
+class Problem(Exception):
+    """Something the person can act on. Shown as plain text, without a traceback."""
+
+
+# ---------- the folder format ----------
+def read_folder(folder):
+    """Read and check an add-on folder. Returns its description, or raises Problem listing everything that is wrong."""
+    path, bad = os.path.join(folder, "addon.json"), []
+    try:
+        with open(path, encoding="utf-8") as f: a = json.load(f)
+    except FileNotFoundError: raise Problem(f"{folder} has no addon.json, so it is not an add-on folder.")
+    except ValueError as e: raise Problem(f"addon.json is not valid JSON: {e}")
+    if not isinstance(a, dict): raise Problem("addon.json must hold one object: { ... }")
+    for key, (required, pattern) in FIELDS.items():
+        value = a.get(key)
+        if value is None:
+            if required: bad.append(f'"{key}" is missing')
+        elif not isinstance(value, str) or not re.fullmatch(pattern, value) or any(ord(c) < 32 for c in value):
+            bad.append(f'"{key}" is not usable: {value!r}')
+    depends = a.setdefault("depends", [])
+    if not isinstance(depends, list): bad.append('"depends" must be a list'); depends = []
+    for dep in depends:
+        if not isinstance(dep, str) or not re.fullmatch(r"[a-z0-9][a-z0-9+.-]+( \([<>=]+ [0-9A-Za-z.+~:-]+\))?", dep): bad.append(f'"depends" has something that is not a Debian package name: {dep!r}')
+    if not isinstance(a.get("compiled", False), bool): bad.append('"compiled" must be true or false')
+    for key in set(a) - set(FIELDS) - {"depends", "compiled"}: bad.append(f'"{key}" is not a known field')
+    if a.get("compiled") and not os.path.isfile(os.path.join(folder, "build.sh")): bad.append('"compiled" is true, but there is no build.sh')
+    if not a.get("compiled") and not os.path.isdir(os.path.join(folder, "app")): bad.append("there is no app/ folder with the program in it")
+    if not os.path.isfile(os.path.join(folder, "icon.svg")): bad.append("there is no icon.svg")
+    if not any(os.path.isfile(os.path.join(folder, n)) for n in ("LICENSE", "LICENSE.txt", "COPYING")): bad.append("there is no LICENSE file")
+    for base, dirs, files in os.walk(os.path.join(folder, "app")):
+        for n in dirs + files:
+            p = os.path.join(base, n)
+            if os.path.islink(p) and not os.path.realpath(p).startswith(os.path.realpath(folder) + os.sep): bad.append(f"{os.path.relpath(p, folder)} points outside the add-on")
+    if bad: raise Problem("This add-on needs fixing:\n" + "\n".join("  - " + b for b in bad))
+    a.setdefault("app_id", "permafrost-" + a["id"]); a.setdefault("homepage", ""); a.setdefault("gear", ""); a.setdefault("compiled", False); a.setdefault("category", "AudioVideo;Audio;")
+    return a
+
+
+def launch_command(a, files):
+    """The command that starts the add-on. Words that name a file of the add-on become full paths."""
+    words = shlex.split(a["run"]); out = []
+    for w in words: out.append(f"{ROOT}/{a['id']}/{w}" if os.path.normpath(w) in files else w)
+    if not any(w.startswith(ROOT) for w in out): raise Problem(f'"run" does not start any file of the add-on: {a["run"]!r}')
+    if any(re.search(r"[\"'`$\\%;&|<>()*?#~\s]", w) for w in out): raise Problem('"run" may only hold plain words. Put anything more complicated in a small script.')
+    return " ".join(out)
+
+
+def pack(folder, out="."):
+    """Turn an add-on folder into a Debian package. Returns its path."""
+    folder = os.path.abspath(folder); a = read_folder(folder); package = PREFIX + a["id"]
+    if not shutil.which("dpkg-deb"): raise Problem("dpkg-deb is missing. Pack add-ons on Debian, Ubuntu or Permafrost itself.")
+    arch = subprocess.check_output(["dpkg", "--print-architecture"], text=True).strip() if a["compiled"] else "all"
+    with tempfile.TemporaryDirectory(prefix="addon-") as t:
+        os.chmod(t, 0o755); home = os.path.join(t, ROOT[1:], a["id"]); os.makedirs(home)
+        skip = shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store", "._*", ".git")
+        if os.path.isdir(os.path.join(folder, "app")): shutil.copytree(os.path.join(folder, "app"), home, dirs_exist_ok=True, ignore=skip)
+        if os.path.isfile(os.path.join(folder, "build.sh")):
+            print("Building..."); r = subprocess.run(["bash", os.path.join(folder, "build.sh"), home], cwd=folder)
+            if r.returncode: raise Problem("build.sh failed, see above.")
+        files = {os.path.relpath(os.path.join(b, f), home) for b, _, fs in os.walk(home) for f in fs}
+        start = launch_command(a, files)
+        with open(os.path.join(home, "addon.json"), "w", encoding="utf-8") as f: json.dump(a, f, indent=2, ensure_ascii=False)
+        def put(rel, text=None, source=None):
+            p = os.path.join(t, rel); os.makedirs(os.path.dirname(p), exist_ok=True)
+            if source: shutil.copyfile(source, p)
+            else:
+                with open(p, "w", encoding="utf-8") as f: f.write(text)
+            return p
+        put(f"usr/share/icons/hicolor/scalable/apps/{a['app_id']}.svg", source=os.path.join(folder, "icon.svg"))
+        put(f"usr/share/applications/{a['app_id']}.desktop", "[Desktop Entry]\nType=Application\n" f"Name={a['name']}\nComment={a['summary']}\n"
+            f"Exec=/usr/lib/permafrost/once {a['app_id']} /usr/lib/permafrost/run {start}\nIcon={a['app_id']}\nCategories={a['category']}\nStartupWMClass={a['app_id']}\nX-Permafrost-Addon={a['id']}\n")
+        if os.path.isfile(os.path.join(folder, "udev.rules")): put(f"usr/lib/udev/rules.d/70-{package}.rules", source=os.path.join(folder, "udev.rules"))
+        licence = next(os.path.join(folder, n) for n in ("LICENSE", "LICENSE.txt", "COPYING") if os.path.isfile(os.path.join(folder, n)))
+        put(f"usr/share/doc/{package}/copyright", source=licence)
+        for base, dirs, names in os.walk(t):
+            os.chmod(base, 0o755)
+            for n in names:
+                p = os.path.join(base, n)
+                if os.path.islink(p): continue
+                with open(p, "rb") as f: head = f.read(4)
+                os.chmod(p, 0o755 if p.startswith(home) and (head[:2] == b"#!" or head == b"\x7fELF") else 0o644)
+        size = sum(os.lstat(os.path.join(b, f)).st_size for b, _, fs in os.walk(t) for f in fs) // 1024 + 1
+        control = f"Package: {package}\nVersion: {a['version']}\nArchitecture: {arch}\nMaintainer: {a['author']}\nInstalled-Size: {size}\nSection: sound\nPriority: optional\n"
+        if a["depends"]: control += "Depends: " + ", ".join(a["depends"]) + "\n"
+        if a["homepage"]: control += f"Homepage: {a['homepage']}\n"
+        put("DEBIAN/control", control + f"Description: {a['summary']}\n Add-on for Permafrost.\n")
+        hook = "#!/bin/sh\nset -e\n[ -x /usr/lib/permafrost/addons-changed ] && /usr/lib/permafrost/addons-changed || true\n"
+        for name in ("postinst", "postrm"): os.chmod(put("DEBIAN/" + name, hook), 0o755)
+        os.makedirs(out, exist_ok=True); deb = os.path.abspath(os.path.join(out, f"{package}_{a['version']}_{arch}.deb"))
+        r = subprocess.run(["dpkg-deb", "--root-owner-group", "-Zxz", "--build", t, deb], capture_output=True, text=True)
+        if r.returncode: raise Problem("Packing failed: " + r.stderr.strip())
+    return deb
+
+
+# ---------- the list ----------
+def catalogue(online=True):
+    """(add-ons by id, whether the list is fresh). Falls back to the copy that came with Permafrost."""
+    data = None
+    if online:
+        try: data = json.loads(download(CATALOGUE, 2 * 1024 * 1024))
+        except (OSError, ValueError, Problem): data = None
+    fresh = data is not None
+    if data is None:
+        try:
+            with open(BUNDLED, encoding="utf-8") as f: data = json.load(f)
+        except (OSError, ValueError): data = {"addons": []}
+    return {a["id"]: a for a in data.get("addons", []) if re.fullmatch(FIELDS["id"][1], str(a.get("id", "")))}, fresh
+
+
+def download(url, limit):
+    if not url.startswith("https://") and not (url.startswith("file://") and "PERMAFROST_CATALOGUE" in os.environ): raise Problem(f"Refusing an address that is not https: {url}")
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "permafrost-addon/1.0"}), timeout=20) as r:
+        data = r.read(limit + 1)
+    if len(data) > limit: raise Problem("The download is far bigger than it should be.")
+    return data
+
+
+def installed():
+    """Versions of the installed add-ons, by id."""
+    r = subprocess.run(["dpkg-query", "-W", "-f", "${Package} ${Version} ${db:Status-Abbrev}\n", PREFIX + "*"], capture_output=True, text=True)
+    return {p[0][len(PREFIX):]: p[1] for p in (l.split() for l in r.stdout.splitlines()) if len(p) > 2 and p[2].startswith("ii")}
+
+
+def download_entry(a):
+    """Which file of a listed add-on fits this machine."""
+    arch = subprocess.check_output(["dpkg", "--print-architecture"], text=True).strip(); f = a.get("files", {})
+    return f.get(arch) or f.get("all")
+
+
+def state():
+    """Everything the Add-ons app shows."""
+    have, (known, fresh) = installed(), catalogue(); out = []
+    for id, a in known.items():
+        out.append({**{k: a.get(k, "") for k in ("id", "name", "summary", "gear", "author", "license", "homepage", "version")}, "installed": have.get(id), "available": bool(download_entry(a))})
+    for id, v in have.items():
+        if id in known: continue
+        try:
+            with open(f"{ROOT}/{id}/addon.json", encoding="utf-8") as f: a = json.load(f)
+        except (OSError, ValueError): a = {"name": id}
+        out.append({**{k: a.get(k, "") for k in ("name", "summary", "gear", "author", "license", "homepage")}, "id": id, "version": v, "installed": v, "available": False})
+    return {"fresh": fresh, "addons": out}
+
+
+# ---------- installing ----------
+def as_admin(args):
+    """Run this tool again with admin rights. Asks for the password in a window, or in the terminal."""
+    me = os.path.realpath(__file__)
+    how = ["pkexec"] if os.environ.get("WAYLAND_DISPLAY") and not sys.stdin.isatty() and shutil.which("pkexec") else ["sudo"]
+    return subprocess.run(how + [me] + args).returncode
+
+
+def newer(a, b): return subprocess.run(["dpkg", "--compare-versions", a, "gt", b]).returncode == 0
+
+
+def install_deb(path):
+    """Install one package file with admin rights. Only takes packages that are Permafrost add-ons."""
+    path = os.path.abspath(path); r = subprocess.run(["dpkg-deb", "-f", path, "Package"], capture_output=True, text=True); name = r.stdout.strip()
+    if r.returncode or not re.fullmatch(PREFIX + FIELDS["id"][1], name): raise Problem("That file is not a Permafrost add-on.")
+    env = {**os.environ, "DEBIAN_FRONTEND": "noninteractive"}; cmd = ["apt-get", "install", "-y", "--no-install-recommends", "--allow-downgrades", "--reinstall", path]
+    if subprocess.run(cmd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0: return name
+    print("Fetching the list of Debian packages it needs..."); subprocess.run(["apt-get", "-qq", "update"], env=env)   # the first try fails when that list has never been fetched
+    if subprocess.run(cmd, env=env).returncode: raise Problem("It could not be installed. If it needs other packages, check the internet connection and try again.")
+    return name
+
+
+def install(what):
+    if what.endswith(".deb") and os.path.isfile(what): deb, tmp = what, None
+    elif os.path.isdir(what) and (os.sep in what or what in (".", "..")):   # a bare word is always a name from the list
+        if os.geteuid() == 0: raise Problem("Install from a folder without sudo. It asks for the password itself, after building.")
+        tmp = tempfile.mkdtemp(prefix="addon-"); os.chmod(tmp, 0o755); deb = pack(what, tmp)
+    else:
+        if os.geteuid(): return as_admin(["install", what])
+        known, _ = catalogue(); a = known.get(what)
+        if not a: raise Problem(f"There is no add-on called {what!r}. See: permafrost-addon list")
+        f = download_entry(a)
+        if not f: raise Problem(f"{a['name']} has no ready-made package for this kind of processor. It can be built from its folder instead.")
+        print(f"Downloading {a['name']} {a['version']}..."); data = download(f["url"], MAX_DOWNLOAD)
+        if hashlib.sha256(data).hexdigest() != f["sha256"]: raise Problem("The download does not match its fingerprint, so it was not installed.")
+        tmp = tempfile.mkdtemp(prefix="addon-"); os.chmod(tmp, 0o755); deb = os.path.join(tmp, f"{PREFIX}{what}.deb")
+        with open(deb, "wb") as o: o.write(data)
+        got = subprocess.run(["dpkg-deb", "-f", deb, "Package"], capture_output=True, text=True).stdout.strip()
+        if got != PREFIX + what: raise Problem("The download is a different package than the list says, so it was not installed.")
+    try:
+        if os.geteuid(): return as_admin(["install", os.path.abspath(deb)])
+        print(f"Installed {install_deb(deb)[len(PREFIX):]}."); return 0
+    finally:
+        if tmp: shutil.rmtree(tmp, ignore_errors=True)
+
+
+def remove(id):
+    if id not in installed(): raise Problem(f"{id!r} is not installed.")
+    if os.geteuid(): return as_admin(["remove", id])
+    if subprocess.run(["apt-get", "remove", "-y", PREFIX + id], env={**os.environ, "DEBIAN_FRONTEND": "noninteractive"}, stdout=subprocess.DEVNULL).returncode: raise Problem("It could not be removed.")
+    print(f"Removed {id}. Files you made with it are still there."); return 0
+
+
+def update():
+    known, fresh = catalogue()
+    if not fresh: raise Problem("The list of add-ons could not be reached. Check the internet connection.")
+    todo = [i for i, v in installed().items() if i in known and download_entry(known[i]) and newer(known[i]["version"], v)]
+    if not todo: print("Everything is up to date."); return 0
+    if os.geteuid(): return as_admin(["update"])
+    return max(install(i) for i in todo)
+
+
+def main(args):
+    if not args or args[0] in ("-h", "--help", "help"): print(__doc__.strip()); return 0
+    cmd, rest = args[0], args[1:]
+    if cmd == "list":
+        s = state()
+        if "--json" in rest: print(json.dumps(s)); return 0
+        for a in s["addons"]: print(f"{a['id']:<16} {('installed ' + a['installed']) if a['installed'] else 'not installed':<20} {a['name']}: {a['summary']}")
+        if not s["fresh"]: print("(Could not fetch the newest list, so this is the one that came with Permafrost.)")
+        return 0
+    if cmd == "update" and not rest: return update()
+    if cmd == "pack" and len(rest) in (1, 2): print("Made " + pack(*rest)); return 0
+    if len(rest) == 1:
+        if cmd == "check": a = read_folder(rest[0]); print(f"{a['name']} {a['version']} is a proper add-on."); return 0
+        if cmd == "install": return install(rest[0])
+        if cmd == "remove": return remove(rest[0])
+        if cmd == "info":
+            a = next((a for a in state()["addons"] if a["id"] == rest[0]), None)
+            if not a: raise Problem(f"There is no add-on called {rest[0]!r}.")
+            for k in ("name", "summary", "gear", "version", "installed", "author", "license", "homepage"): print(f"{k:<10} {a[k] or '-'}")
+            return 0
+    print(__doc__.strip()); return 2
+
+
+if __name__ == "__main__":
+    try: sys.exit(main(sys.argv[1:]))
+    except Problem as e: print(e, file=sys.stderr); sys.exit(1)
+    except KeyboardInterrupt: sys.exit(130)

@@ -1,0 +1,8 @@
+[Unit]
+Description=MIDI Brain engine
+[Service]
+ExecStart=/usr/bin/frost-midid
+Restart=always
+RestartSec=1
+[Install]
+WantedBy=default.target

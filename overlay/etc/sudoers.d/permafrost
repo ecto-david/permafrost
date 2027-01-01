@@ -1,0 +1,1 @@
+frost ALL=(root) NOPASSWD: /usr/lib/permafrost/set-password ""

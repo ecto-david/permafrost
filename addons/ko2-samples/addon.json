@@ -1,0 +1,17 @@
+{
+  "id": "ko2-samples",
+  "name": "KO II Samples",
+  "summary": "Manage and back up the sounds on an EP-133 K.O. II, offline",
+  "version": "1.0",
+  "author": "ecto-david",
+  "license": "GPL-3.0-or-later, with epsysex (MIT)",
+  "homepage": "https://github.com/ecto-david/permafrost",
+  "gear": "Teenage Engineering EP-133 K.O. II",
+  "run": "python3 ko2.py",
+  "app_id": "frost-ko2",
+  "depends": [
+    "python3-numpy",
+    "libsndfile1",
+    "libasound2t64"
+  ]
+}

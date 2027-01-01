@@ -1,0 +1,6 @@
+#!/bin/sh
+# Quietly read the browser into spare memory after startup, so its first open does not wait for a slow drive.
+# Lowest priority; the memory is handed back the moment anything needs it.
+sleep 8
+[ "$(awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo)" -gt 1500 ] || exit 0
+cd /usr/lib/chromium && exec nice -n 19 ionice -c 3 cat chromium *.pak *.bin *.dat *.so locales/en-US.pak >/dev/null 2>&1

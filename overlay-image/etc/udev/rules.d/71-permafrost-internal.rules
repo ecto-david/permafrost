@@ -1,0 +1,2 @@
+# ChromeOS tablets: do not offer the built-in drive in the file manager. While running from a stick, it still holds the other system
+KERNEL=="mmcblk0*", ENV{UDISKS_IGNORE}="1"

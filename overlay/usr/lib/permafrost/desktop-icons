@@ -1,0 +1,3 @@
+#!/bin/sh
+# Desktop background and icons; comes back by itself if it ever stops
+while :; do frost-desktop; sleep 1; done

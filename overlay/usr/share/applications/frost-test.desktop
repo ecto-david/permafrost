@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Timing Test
+Comment=Touch pads and live timing numbers
+Exec=/usr/lib/permafrost/once frost-test frost-test
+Icon=permafrost-timing
+Categories=AudioVideo;Audio;

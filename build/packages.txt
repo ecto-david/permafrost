@@ -1,0 +1,12 @@
+# Debian 13 packages Permafrost is made of. [image] ones are left out by install-on-debian.sh when the system already has its own way.
+systemd systemd-sysv systemd-timesyncd systemd-zram-generator libpam-systemd udev dbus dbus-user-session kmod zstd fdisk e2fsprogs
+wireless-regdb iproute2 iputils-ping procps sudo polkitd pkexec ca-certificates curl nano less
+[image] initramfs-tools systemd-resolved iwd iwgtk openssh-server cgpt
+# display and desktop
+labwc wlr-randr waybar libgtk-layer-shell0 swayidle gtklock wlopm fuzzel wvkbd libgl1-mesa-dri libegl-mesa0 libgles2 libgbm1 fonts-inter fonts-dejavu-core fonts-noto-color-emoji adwaita-icon-theme
+# apps
+pcmanfm foot chromium chromium-common librsvg2-common webp-pixbuf-loader xdg-utils mousepad xarchiver unzip imv pavucontrol udisks2 gvfs lxpolkit
+# sound and MIDI
+pipewire pipewire-pulse pipewire-alsa pipewire-jack wireplumber alsa-utils alsa-ucm-conf brightnessctl libsdl3-0 libsdl3-ttf0 libasound2t64
+# settings helpers
+python3 python3-gi python3-gi-cairo gir1.2-gtk-3.0

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Change background
+Exec=frost-desktop --background %f
+Icon=permafrost-background
+Categories=Settings;
+MimeType=image/jpeg;image/png;image/gif;image/webp;image/svg+xml;

@@ -1,0 +1,28 @@
+name: Propose an add-on
+description: Get your add-on into the "Get add-ons" list
+labels: [add-on]
+body:
+  - type: input
+    id: source
+    attributes: {label: Where is the source?, placeholder: "https://github.com/you/your-addon"}
+    validations: {required: true}
+  - type: input
+    id: package
+    attributes: {label: Address of the .deb file, description: "In a release of your repository. Must start with https://"}
+    validations: {required: true}
+  - type: textarea
+    id: what
+    attributes: {label: "What does it do, and for which instrument or program?"}
+    validations: {required: true}
+  - type: textarea
+    id: tested
+    attributes: {label: What did you test it with?, description: "Instrument, its firmware version, and which tablet. Say so if something is untested"}
+    validations: {required: true}
+  - type: checkboxes
+    id: rules
+    attributes:
+      label: Please check
+      options:
+        - {label: "permafrost-addon check finds nothing wrong", required: true}
+        - {label: "If it can lose data on an instrument, it says so first", required: true}
+        - {label: "It contains nothing I may not share, and collects nothing about its users", required: true}

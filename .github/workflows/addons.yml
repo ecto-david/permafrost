@@ -1,0 +1,24 @@
+name: Build the add-ons
+on: workflow_dispatch
+permissions: {contents: read}
+jobs:
+  addons:
+    strategy:
+      matrix:
+        include:
+          - {arch: amd64, on: ubuntu-24.04}
+          - {arch: arm64, on: ubuntu-24.04-arm}
+    name: ${{ matrix.arch }}
+    runs-on: ${{ matrix.on }}
+    container: debian:trixie
+    timeout-minutes: 30
+    steps:
+      - run: apt-get -qq update && apt-get install -y --no-install-recommends git ca-certificates python3 >/dev/null
+      - uses: actions/checkout@v4
+      - run: |
+          build/packages.sh build/build-packages.txt | xargs apt-get install -y --no-install-recommends >/dev/null
+          apt-get install -y --no-install-recommends rustup make libc6-dev >/dev/null; rustup default stable
+          for a in shove ko2-samples fm1-firmware; do tools/permafrost-addon pack "addons/$a" out; done
+          sha256sum out/*
+      - uses: actions/upload-artifact@v4
+        with: {name: "addons-${{ matrix.arch }}", path: out/}

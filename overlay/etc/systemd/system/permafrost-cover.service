@@ -1,0 +1,12 @@
+[Unit]
+Description=Watch the cover again, for sleep
+After=systemd-modules-load.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStartPre=-/usr/sbin/modprobe -q cros_ec_chardev
+ExecStart=/usr/lib/permafrost/cover normal
+
+[Install]
+WantedBy=multi-user.target

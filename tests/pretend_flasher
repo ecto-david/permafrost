@@ -1,0 +1,20 @@
+#!/bin/sh
+# Pretends to be M-Flasher 0.13.0 with an FM-1 attached, for testing the FM-1 app. Writes nothing anywhere except pretend backups.
+# FM1_CHIP=old|new|odd   FM1_BOOT=what the bootloader is   FM1_SAME=1 nothing to change   FM1_BREAK=1 fails while writing
+S=${FM1_STATE:-/tmp/fm1.state}; [ -e $S ] || echo "running FM-1_015 (stock)" > $S; read MODE FW < $S; CHIP=${FM1_CHIP:-old}; ID=0x856014; T=" (old)"; [ $CHIP = new ] && { ID=0xB36014; T=" (new)"; }; [ $CHIP = odd ] && { ID=0x123456; T=; }
+C=$1; shift; [ "$C" = bootloader ] && exit 1
+case $C in
+--version) echo 0.13.0; exit 0;;
+find) if [ $MODE = running ]; then printf 'midi\tFM-1 (running; download-mode switches it)\n'; else printf 'usb:1-7\tWL82 UBOOT1.00 (USB bus 1, device 7)\n'; fi; exit 0;;
+download-mode) sleep 1; echo "Sent the FM-1 the download-mode message over USB MIDI; waiting for it"; echo "dl $FW" > $S; printf 'In download mode: usb:1-7\tWL82 UBOOT1.00 (USB bus 1, device 7)\n'; exit 0;;
+restart) echo "Connecting to usb:1-7"; echo "running $FW" > $S; echo "Running: the FM-1 is on USB MIDI"; exit 0;; esac
+[ $MODE = dl ] || { echo "Refused: the unit is running, not in download mode: \`m-flasher download-mode\` switches it" >&2; exit 1; }
+F=; DIR=; [ $C = backup ] && { DIR=$1; shift; }; case $C in firmware|restore) F=$1; shift;; esac
+echo "Connecting to usb:1-7"; for i in 20 60 100; do printf '\r  %3s%%' $i >&2; sleep .2; done; echo >&2
+printf '  %-11s %s\n' model "FM-1" bootloader "${FM1_BOOT:-stock (M-VAVE)}" firmware "$FW" app "valid" "chip key" 0x980F flash $ID "unit id" 0123456789abcdef loader "M-Flasher 1.5"; echo "    - the firmware uses the FM-1 flash layout"; [ $CHIP = odd ] || echo "    - flash chip $ID$T"
+[ $C = info ] && exit 0
+if [ $C = backup ]; then B="$DIR/fm1-$(date +%Y%m%d-%H%M%S)-FM-1_015"; dd if=/dev/zero of="$B.bin" bs=1048576 count=1 2>/dev/null; echo '{}' > "$B.json"; echo "Backup saved: $B.bin"; exit 0; fi
+if [ -n "$FM1_SAME" ]; then printf '\nInstall %s\nNothing to write\n' "$(basename "$F")"; else
+printf '\nInstall %s\nWrites 150 sectors (600 KiB): 0x010000-0x0A6000\nWARNING: Sounds saved by the other firmware may not load.\n' "$(basename "$F")"; printf 'Type "yes" to write: '; read A; [ "$A" = yes ] || { echo "Nothing written."; exit 0; }
+for i in 10 40 70 100; do printf '\r  %3s%%' $i >&2; sleep .3; [ -n "$FM1_BREAK" ] && [ $i = 40 ] && { echo >&2; echo "USB error: command FB01: sending its data: Operation timed out" >&2; exit 1; }; done; echo >&2; echo "Verified"; fi
+echo "running $(basename "$F" .fwsc)" > $S; echo "Sent the restart; waiting for the unit to reset"; echo "Running: the FM-1 is on USB MIDI"

@@ -1,0 +1,60 @@
+#!/bin/sh
+# permafrost-check: can this tablet run Permafrost, and on Permafrost, what works?
+# Only looks, changes nothing. Runs in the ChromeOS shell, on any Linux, and on Android:  adb shell sh < permafrost-check
+# The report holds no names, addresses or serial numbers, so it can be pasted into a public issue.
+get() { [ -r "$1" ] && tr '\0' ' ' < "$1" 2>/dev/null | head -c 400; }
+row() { printf '| %s | %s |\n' "$1" "${2:-unknown}"; }
+has() { command -v "$1" >/dev/null 2>&1; }
+
+[ -r /proc/meminfo ] || { echo "Run this on the tablet itself, not on a Mac."; exit 1; }
+COMPAT=$(get /proc/device-tree/compatible); MODEL=$(get /proc/device-tree/model); ARCH=$(uname -m); SYS=Linux; OSNAME=; BOARD=; SOC=
+[ -r /etc/os-release ] && OSNAME=$(sed -n 's/^PRETTY_NAME="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' /etc/os-release)
+if grep -q CHROMEOS_RELEASE_BOARD /etc/lsb-release 2>/dev/null; then
+  SYS=ChromeOS; BOARD=$(sed -n 's/^CHROMEOS_RELEASE_BOARD=\([a-zA-Z0-9]*\).*/\1/p' /etc/lsb-release); OSNAME="ChromeOS $(sed -n 's/^CHROMEOS_RELEASE_CHROME_MILESTONE=//p' /etc/lsb-release)"
+elif has getprop; then
+  SYS=Android; OSNAME="Android $(getprop ro.build.version.release)"; MODEL="$(getprop ro.product.manufacturer) $(getprop ro.product.model)"; BOARD=$(getprop ro.product.device); SOC="$(getprop ro.soc.manufacturer) $(getprop ro.soc.model) $(getprop ro.board.platform)"
+elif [ -z "$MODEL" ]; then MODEL="$(get /sys/class/dmi/id/sys_vendor) $(get /sys/class/dmi/id/product_name)"; BOARD=$(get /sys/class/dmi/id/board_name); fi
+case "$COMPAT" in
+  *mt8183*) SOC="MediaTek MT8183"; FAM=kukui;; *mt8186*) SOC="MediaTek MT8186"; FAM=corsola;; *mt8192*) SOC="MediaTek MT8192"; FAM=asurada;; *mt8195*) SOC="MediaTek MT8195"; FAM=cherry;;
+  *sc7180*) SOC="Qualcomm SC7180"; FAM=trogdor;; *) FAM=; [ -n "$SOC" ] || SOC=$(sed -n 's/^\(model name\|Hardware\)[^:]*: *//p' /proc/cpuinfo 2>/dev/null | head -n 1);; esac
+case "$COMPAT" in *google,*) CROS=1;; *) CROS=;; esac
+[ "$SYS" = ChromeOS ] && CROS=1
+RAM=$(( $(sed -n 's/^MemTotal: *\([0-9]*\).*/\1/p' /proc/meminfo) / 1024 ))
+
+echo "### Permafrost tablet check"; echo; echo "| What | Found |"; echo "|---|---|"
+row Tablet "$MODEL"; row "Board or device name" "$BOARD"; row Chip "$SOC"; row Processor "$ARCH"; row "Device tree" "$COMPAT"; row Memory "$RAM MB"; row System "$OSNAME"; row Kernel "$(uname -r)"
+if [ "$SYS" = Android ]; then
+  row "Start-up lock" "$(getprop ro.boot.flash.locked | sed 's/^1$/locked/; s/^0$/unlocked/')"; row "Maker allows unlocking" "$(getprop ro.oem_unlock_supported | sed 's/^1$/yes/; s/^0$/no/')"; row "Generic system images (Treble)" "$(getprop ro.treble.enabled)"; row "Two start-up slots" "$(getprop ro.build.ab_update)"; fi
+echo; echo "**Verdict:** $(
+  if [ -e /etc/permafrost/version ]; then echo "this tablet is running Permafrost $(cat /etc/permafrost/version)."
+  elif [ "$RAM" -lt 1800 ]; then echo "too little memory. Permafrost needs about 2 GB."
+  elif [ -n "$CROS" ] && [ "$FAM" = kukui ]; then case "$COMPAT" in *krane*) echo "this is the tablet Permafrost was made on. Use the kukui image.";; *) echo "a close relative of the tested tablet. Use the kukui image; it has not been tried on this model.";; esac
+  elif [ -n "$CROS" ] && [ -n "$FAM" ]; then echo "same way of starting, different chip. Try the experimental $FAM image from a USB stick."
+  elif grep -q '^VERSION_CODENAME=trixie' /etc/os-release 2>/dev/null; then echo "this already runs Debian 13. Use install-on-debian.sh."
+  elif [ "$ARCH" = x86_64 ]; then echo "an Intel or AMD device. Install Debian 13 first, then use install-on-debian.sh. See docs/PORTING.md."
+  elif [ "$SYS" = Android ]; then echo "no ready image. Somebody has to get ordinary Linux running on this model first. Paste this report to your helper or AI agent and start with docs/PORTING.md, \"Android tablets\"."
+  else echo "not known yet. docs/PORTING.md explains how to add a tablet."; fi)"
+
+[ -e /etc/permafrost/version ] || exit 0
+# ---------- on Permafrost: what works ----------
+ok() { if [ -n "$2" ]; then printf '| %s | yes | %s |\n' "$1" "$2"; else printf '| %s | **no** | %s |\n' "$1" "${3:-not found}"; fi; }
+first() { for f in "$@"; do [ -e "$f" ] && { echo "$f"; return; }; done; }
+echo; echo "| Part | Works | Details |"; echo "|---|---|---|"
+H=$(/usr/lib/permafrost/hardware show 2>/dev/null); hw() { echo "$H" | sed -n "s/^$1=\"\(.*\)\"\$/\1/p"; }
+ok Screen "$(hw OUTPUT)"
+G=$(readlink /sys/class/drm/renderD128/device/driver 2>/dev/null); ok "Graphics chip" "${G##*/}" "everything is drawn by the processor, which is slow"
+ok "Touch screen" "$(for e in /dev/input/event*; do udevadm info -q property "$e" 2>/dev/null | grep -q '^ID_INPUT_TOUCHSCREEN=1' && cat "/sys/class/input/${e##*/}/device/name"; done | head -n 1)"
+ok Sound "$(sed -n 's/^ *[0-9]* \[[^]]*\]: //p' /proc/asound/cards 2>/dev/null | head -n 1)"
+W=$(first /sys/class/net/*/phy80211); W=${W%/phy80211}; WD=$(readlink "$W/device/driver" 2>/dev/null); ok Wi-Fi "${WD##*/}"
+ok Bluetooth "$(first /sys/class/bluetooth/hci* | sed 's/.*\///')"
+ok "Screen brightness" "$(first /sys/class/backlight/* | sed 's/.*\///')"
+B=$(hw BATTERY); ok Battery "${B:+$B, $(cat "/sys/class/power_supply/$B/capacity" 2>/dev/null)%}"
+ok Sleep "$(cat /sys/power/mem_sleep 2>/dev/null)"
+ok "USB for gear" "$(ls -d /sys/bus/usb/devices/usb* 2>/dev/null | wc -l | tr -d ' ' | sed 's/^0$//; s/$/ ports inside/; s/^ ports inside$//')"
+ok "Built-in drive" "$(hw INTERNAL)" "more than one candidate, or running from it"
+ok "MIDI engine" "$([ -S "/run/user/$(id -u frost 2>/dev/null)/frost-midi.sock" ] && echo running)" "not running"
+[ -r /etc/os-release ] && echo && echo "Picture: turned $(hw ROTATE), size $(hw SCALE)."
+F=$(journalctl -k -b --no-pager -o cat 2>/dev/null | grep -iE "firmware.*(fail|not found|error -2)" | sed 's/^.*\(Direct firmware load\)/\1/' | sort -u | head -n 8)
+[ -n "$F" ] && { echo; echo "Missing firmware:"; echo '```'; echo "$F"; echo '```'; }
+S=$(systemctl --failed --no-legend --plain 2>/dev/null | sed 's/ .*//' | head -n 8); [ -n "$S" ] && { echo; echo "Services that failed:" $S; }
+echo; echo "Please also say in your own words: does sound come out of the speakers, does touch line up with the picture, and does it wake from sleep?"

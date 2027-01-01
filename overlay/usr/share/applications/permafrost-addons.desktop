@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Get add-ons
+Comment=Extra apps for your music gear
+Exec=/usr/lib/permafrost/once permafrost-addons python3 /usr/lib/permafrost/py/addons.py
+Icon=permafrost-addons
+Categories=System;
+StartupWMClass=permafrost-addons

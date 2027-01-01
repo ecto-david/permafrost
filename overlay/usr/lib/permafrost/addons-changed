@@ -1,0 +1,50 @@
+#!/usr/bin/python3 -I
+"""Run as admin after add-ons are installed or removed: puts them in the taskbar's menu and on the desktop.
+The menu is made from the plain versions in /usr/share/permafrost/taskbar, plus every app whose .desktop file has X-Permafrost-Addon."""
+import glob, json, os, pwd, subprocess, sys
+from xml.sax.saxutils import escape
+ROOT = sys.argv[1].rstrip("/") if len(sys.argv) > 1 else ""      # another system's folder while an image is being built
+SRC, DST, APPS, LIB = (ROOT + p for p in ("/usr/share/permafrost/taskbar", "/etc/xdg/waybar", "/usr/share/applications", "/var/lib/permafrost"))
+
+def write(path, text):
+    """Only touch the file when it really changes. Returns True if it did."""
+    try:
+        with open(path) as f:
+            if f.read() == text: return False
+    except OSError: pass
+    with open(path + ".new", "w") as f: f.write(text)
+    os.chmod(path + ".new", 0o644); os.replace(path + ".new", path); return True
+
+addons = []
+for p in sorted(glob.glob(APPS + "/*.desktop")):
+    with open(p, encoding="utf-8") as f: d = dict(l.rstrip("\n").split("=", 1) for l in f if "=" in l)
+    if d.get("X-Permafrost-Addon") and d.get("Exec") and d.get("Name"): addons.append((os.path.basename(p)[:-8], d))
+
+config = json.load(open(SRC + "/config.jsonc")); menu = open(SRC + "/menu.xml").read(); actions = config["custom/menu"]["menu-actions"]; items = ""
+for app, d in addons:
+    actions["addon-" + app] = "/usr/lib/permafrost/open " + d["Exec"]
+    items += f'    <child><object class="GtkMenuItem" id="addon-{escape(app)}"><property name="label">{escape(d["Name"])}</property></object></child>\n'
+try:
+    with open(ROOT + "/etc/permafrost/battery") as f: config["battery"]["bat"] = f.read().strip()
+except OSError: pass
+changed = write(DST + "/menu.xml", menu.replace("    <!-- add-ons -->\n", items)) | write(DST + "/config.jsonc", json.dumps(config, indent=1, ensure_ascii=False) + "\n")
+
+# each app's icon is placed once, so one the person has removed stays removed
+home = ROOT + "/home/frost/Desktop"; placed = LIB + "/icons-placed"
+if os.path.isdir(home):
+    os.makedirs(LIB, exist_ok=True); seen = open(placed).read().split("\n") if os.path.exists(placed) else []; now = {a for a, _ in addons}; mine = [s[6:] for s in seen if s.startswith("addon:")]
+    uid = os.stat(ROOT + "/home/frost"); keep = [s for s in seen if s and not (s.startswith("addon:") and s[6:] not in now)]
+    for app in mine:
+        link = f"{home}/{app}.desktop"
+        if app not in now and os.path.islink(link): os.unlink(link)
+    for app in sorted(now):
+        link = f"{home}/{app}.desktop"
+        if "addon:" + app in keep: continue
+        if app in keep: keep.remove(app)      # it was part of Permafrost itself before 0.5, and its icon was placed back then
+        elif not os.path.lexists(link): os.symlink(f"/usr/share/applications/{app}.desktop", link); os.lchown(link, uid.st_uid, uid.st_gid)
+        keep.append("addon:" + app)
+    write(placed, "\n".join(keep) + "\n")
+if not ROOT:
+    subprocess.run(["udevadm", "control", "--reload"], stderr=subprocess.DEVNULL)
+    if os.path.exists("/usr/share/icons/hicolor/icon-theme.cache"): subprocess.run(["gtk-update-icon-cache", "-qf", "/usr/share/icons/hicolor"], stderr=subprocess.DEVNULL)
+    if changed: subprocess.run(["pkill", "-USR2", "-x", "waybar"])          # re-read the menu

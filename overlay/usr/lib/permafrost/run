@@ -1,0 +1,5 @@
+#!/bin/sh
+# Start an add-on: run <command...>. Python add-ons can then use Permafrost's own app kit with "from frostui import *"
+export PYTHONPATH=/usr/lib/permafrost/py PYTHONDONTWRITEBYTECODE=1
+cd "$HOME" || exit 1
+exec "$@"

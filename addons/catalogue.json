@@ -1,0 +1,55 @@
+{
+  "addons": [
+    {
+      "id": "fm1-firmware",
+      "name": "FM-1 Firmware",
+      "summary": "Keep, back up and switch firmware on an M-VAVE FM-1",
+      "gear": "M-VAVE FM-1",
+      "author": "ecto-david",
+      "license": "GPL-3.0-or-later, with M-Flasher (MIT)",
+      "homepage": "https://github.com/ecto-david/permafrost",
+      "version": "1.0",
+      "files": {
+        "arm64": {
+          "url": "https://github.com/ecto-david/permafrost/releases/download/addons-1/permafrost-addon-fm1-firmware_1.0_arm64.deb",
+          "sha256": "c968218b4e8b3233653c03bedb1153568c1fb341d2a031cd30d959a51a01679c",
+          "size": 3268112
+        }
+      }
+    },
+    {
+      "id": "ko2-samples",
+      "name": "KO II Samples",
+      "summary": "Manage and back up the sounds on an EP-133 K.O. II, offline",
+      "gear": "Teenage Engineering EP-133 K.O. II",
+      "author": "ecto-david",
+      "license": "GPL-3.0-or-later, with epsysex (MIT)",
+      "homepage": "https://github.com/ecto-david/permafrost",
+      "version": "1.0",
+      "files": {
+        "all": {
+          "url": "https://github.com/ecto-david/permafrost/releases/download/addons-1/permafrost-addon-ko2-samples_1.0_all.deb",
+          "sha256": "f7d709cae72d3b9ebfedf8258430c2f1452a658b49b3a14f71d6b60eb1266a42",
+          "size": 48704
+        }
+      }
+    },
+    {
+      "id": "shove",
+      "name": "Shove",
+      "summary": "Play in key, build chords and sequence on touch pads",
+      "gear": "Any MIDI instrument, or a computer with Ableton Live 12 or later",
+      "author": "ecto-david",
+      "license": "GPL-3.0-or-later",
+      "homepage": "https://github.com/ecto-david/permafrost",
+      "version": "1.0",
+      "files": {
+        "arm64": {
+          "url": "https://github.com/ecto-david/permafrost/releases/download/addons-1/permafrost-addon-shove_1.0_arm64.deb",
+          "sha256": "d63dbc932df12c1bb4984d27b434abee3e9900f906d8abc66880282816de5b52",
+          "size": 187956
+        }
+      }
+    }
+  ]
+}

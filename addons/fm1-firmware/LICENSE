@@ -1,0 +1,14 @@
+FM-1 Firmware, an add-on for Permafrost
+Copyright (C) 2026 the Permafrost contributors
+
+You may redistribute and modify it
+under the terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later version.
+
+It comes with no warranty. The full text is in the LICENSE file at the top of
+https://github.com/ecto-david/permafrost and, on Debian and Permafrost,
+in /usr/share/common-licenses/GPL-3.
+
+It includes M-Flasher (MIT, Julius Vitkauskas); its licence and those of its parts are in m-flasher.txt
+next to the program. The firmware list comes from The Firmware Hub, https://thefirmwarehub.com (CC BY 4.0).
+udev.rules is from M-Flasher. Not made or endorsed by M-VAVE.

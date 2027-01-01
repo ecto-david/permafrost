@@ -1,0 +1,16 @@
+#!/bin/sh
+# Cover the screen until the system password is entered. Returns once the screen is really covered, so sleep can wait for it.
+passwd -S frost 2>/dev/null | grep -q ' P ' || exit 0      # no password chosen yet: locking would shut you out
+export FLAG="$XDG_RUNTIME_DIR/permafrost-locked"
+if ! pgrep -u "$(id -u)" -x gtklock >/dev/null; then
+  rm -f "$FLAG"
+  setsid -f sh -c '
+    B=$HOME/.config/permafrost/lock.jpg; [ -s "$B" ] && set -- -b "$B"
+    n=0
+    # if it ever stops without the password, the screen stays covered and it starts again, plainer after two tries
+    until gtklock -L "touch $FLAG" -s /etc/xdg/gtklock/style.css -m /usr/lib/permafrost/frost-keys.so "$@"; do
+      n=$((n+1)); [ $n -ge 2 ] && { sleep 1; gtklock -L "touch $FLAG" && break; }; sleep 0.5
+    done
+    rm -f "$FLAG"' lock </dev/null >/dev/null 2>&1
+fi
+i=0; while [ ! -e "$FLAG" ] && [ $i -lt 70 ]; do sleep 0.1; i=$((i+1)); done
