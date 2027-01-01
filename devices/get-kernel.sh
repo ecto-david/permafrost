@@ -25,4 +25,4 @@ cp -a "$M"/r/usr/lib/modules/* "$OUT/modules/"
 ( cd "$M/r/usr/lib/firmware"; tar --exclude='./regulatory.db*' -cf - . ) | tar -C "$OUT/firmware" -xf -      # Debian has its own regulatory.db
 U="$M/r/usr/share/alsa/ucm2"; if [ -d "$U" ]; then ( cd "$U"; for p in ${UCM:-}; do cp -a --parents "$p" "$OUT/ucm2/"; done ); fi
 ls "$OUT/modules" > "$OUT/version"; [ "$(wc -l < "$OUT/version")" = 1 ] || { echo "Expected one kernel version, found:"; cat "$OUT/version"; exit 1; }
-du -sh "$OUT"; echo "kernel $(cat "$OUT/version"), ${#T[@]} device trees"
+du -sh "$OUT"; echo "kernel $(cat "$OUT/version"), ${#T[@]} device trees, $(find "$OUT/ucm2" -type f | wc -l) sound profile files, $(find "$OUT/firmware" -type f | wc -l) firmware files"
