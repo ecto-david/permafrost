@@ -38,7 +38,7 @@ if want base; then say "Debian 13 packages"
 if want system; then say "Putting the system together"
   V=$(cat "$K/version"); rm -rf "${R:?}"; mkdir -p "$R"; tar -C "$R" -xpf "$B/base.tar"
   mkdir -p "$R/usr/lib/modules" "$R/usr/lib/firmware"; cp -a "$K/modules/." "$R/usr/lib/modules/"; cp -a "$K/firmware/." "$R/usr/lib/firmware/"
-  cp "$K/config" "$R/boot/config-$V"; cp "$K/System.map" "$R/boot/System.map-$V"
+  for f in config System.map; do if [ -e "$K/$f" ]; then cp "$K/$f" "$R/boot/$f-$V"; fi; done
   # one ordinary user, no passwords anywhere: the first start asks for one
   chroot "$R" groupadd -r -f netdev
   chroot "$R" useradd -m -s /bin/bash -G sudo,audio,video,render,input,netdev,adm,systemd-journal frost
@@ -61,7 +61,9 @@ if want system; then say "Putting the system together"
     chroot "$R" sh -c 'DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends /run/addons/*.deb' > "$B/addons.log" 2>&1 || { tail -20 "$B/addons.log"; exit 1; }
     chroot "$R" apt-get clean; rm -rf "${R:?}"/var/lib/apt/lists/*; umount "$R/proc"; trap - EXIT; rm -rf "${R:?}/run/addons"; ln -sf ../run/systemd/resolve/stub-resolv.conf "$R/etc/resolv.conf"; fi
   # startup stage: only what is needed to reach a USB stick
-  sed -i 's/^MODULES=.*/MODULES=list/; s/^COMPRESS=.*/COMPRESS=zstd/' "$R/etc/initramfs-tools/initramfs.conf"
+  # without the kernel's settings nothing says which packing it can open. Every one can open gzip
+  PACK=gzip; if [ -e "$K/config" ]; then PACK=zstd; fi      # update-initramfs itself goes back to gzip if the settings say no to zstd
+  sed -i "s/^MODULES=.*/MODULES=list/; s/^COMPRESS=.*/COMPRESS=$PACK/" "$R/etc/initramfs-tools/initramfs.conf"
   printf 'usb-storage\nuas\n' > "$R/etc/initramfs-tools/modules"
   mount -t proc proc "$R/proc"; trap 'umount "$R/proc" 2>/dev/null || true' EXIT
   chroot "$R" depmod "$V"; chroot "$R" update-initramfs -c -k "$V"; umount "$R/proc"; trap - EXIT

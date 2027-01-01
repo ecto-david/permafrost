@@ -17,7 +17,7 @@ read -r o s < <(part 3); mount -o ro,noload,loop,offset=$o,sizelimit=$s "$IMG" "
 [ -e "$M/b/vmlinuz" ] || { echo "No kernel where it was expected. Nura may have changed its layout. The start folder holds:"; ls "$M/b"; exit 1; }
 rm -rf "${OUT:?}"; mkdir -p "$OUT/dtbs" "$OUT/firmware" "$OUT/modules" "$OUT/ucm2"
 cp "$M/b/vmlinuz" "$OUT/"
-for f in config System.map; do F=("$M/b/$f" "$M/b/$f"-*); for x in "${F[@]}"; do if [ -e "$x" ]; then cp "$x" "$OUT/$f"; fi; done; [ -e "$OUT/$f" ] || : > "$OUT/$f"; done
+for f in config System.map; do F=("$M/b/$f" "$M/b/$f"-*); for x in "${F[@]}"; do if [ -e "$x" ]; then cp "$x" "$OUT/$f"; fi; done; [ -e "$OUT/$f" ] || echo "(no $f in this image)"; done
 read -ra PATTERNS <<< "$DTBS"; T=(); for p in "${PATTERNS[@]}"; do T+=("$M"/b/$p); done
 [ ${#T[@]} -gt 0 ] || { echo "No device trees match $DTBS. The start folder holds:"; ls "$M/b"; exit 1; }
 cp "${T[@]}" "$OUT/dtbs/"
