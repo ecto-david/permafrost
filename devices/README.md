@@ -13,6 +13,9 @@ One folder per tablet *family* (on ChromeOS, the "board"). It holds only what ca
 | `NURA` | The Nura device whose kernel, drivers and firmware are used |
 | `DTBS` | Which device trees go in, as file patterns |
 | `UCM` | Sound profiles to take along, as file patterns below `ucm2/` |
+| `CMDLINE` | Extra words for the kernel, when this family needs them |
+| `START_MODULES` | Drivers to load before the system drive is found, besides USB storage |
+| `PACKAGES` | Extra Debian packages only this family needs |
 | `KPART_SECTORS` | Size of the start-up partition, in 512-byte sectors |
 | `INTERNAL_ROOT` | A fixed ID for the built-in copy's system partition. Make a new one with `uuidgen` |
 | `COVER_TURNS_ON` | `yes` if opening the cover should turn a switched-off tablet on |

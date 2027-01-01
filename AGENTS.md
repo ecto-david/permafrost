@@ -28,13 +28,14 @@ Anywhere with Debian or Ubuntu and Python 3. Nothing is installed or changed:
 ```bash
 python3 tests/test_hardware.py
 python3 tests/test_addons.py
-for f in build/*.sh devices/*.sh install-on-debian.sh; do bash -n "$f"; done
+for f in build/*.sh devices/*.sh tests/*.sh install-on-debian.sh; do bash -n "$f"; done
 sh -n tools/permafrost-check
 ```
 
 On an arm64 Debian 13, where `build/build.sh` ran:
 
 ```bash
+sudo tests/check-image.sh permafrost-0.5.0-kukui.img      # partitions, signature, no keys, licences
 sudo tests/emulate start                  # a pretend tablet with a touch screen; what it writes is thrown away
 sudo tests/emulate run "permafrost-check"
 sudo tests/emulate shot screen.png        # look at it

@@ -1,0 +1,54 @@
+# Builds the images for everyone, checks them, and prepares a release as a draft. A person looks at it and publishes it.
+name: Release images
+on: workflow_dispatch
+permissions: {contents: read}
+jobs:
+  image:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {device: kukui, mark: ""}
+          - {device: trogdor, mark: "-experimental"}
+          - {device: corsola, mark: "-experimental"}
+          - {device: asurada, mark: "-experimental"}
+          - {device: cherry, mark: "-experimental"}
+    name: ${{ matrix.device }}
+    runs-on: ubuntu-24.04-arm
+    container:
+      image: debian:trixie
+      options: --privileged -v /dev:/dev
+    timeout-minutes: 60
+    env: {DEVICE: "${{ matrix.device }}", MARK: "${{ matrix.mark }}"}
+    steps:
+      - run: apt-get -qq update && apt-get install -y --no-install-recommends git ca-certificates initramfs-tools-core >/dev/null
+      - uses: actions/checkout@v4
+      - run: build/setup.sh
+      - name: Build
+        run: |
+          mkdir out; echo "IMG=permafrost-$(cat VERSION)-$DEVICE$MARK.img" >> "$GITHUB_ENV"
+          build/build.sh --device "$DEVICE" --shareable --out "$PWD/out/permafrost-$(cat VERSION)-$DEVICE$MARK.img"
+      - name: Check
+        run: tests/check-image.sh "out/$IMG"
+      - name: Make it smaller
+        run: |
+          rm -f out/*.sha256; xz -T0 -6 "out/$IMG"; xz -t "out/$IMG.xz"
+          cp "/var/tmp/permafrost-build/device-$DEVICE/kernel.txt" "out/kernel-$DEVICE.txt"; ls -la out
+      - uses: actions/upload-artifact@v4
+        with: {name: "release-${{ matrix.device }}", path: out/, compression-level: 0, retention-days: 3}
+  draft:
+    name: Prepare the release
+    needs: image
+    runs-on: ubuntu-24.04
+    permissions: {contents: write}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {path: in, pattern: release-*, merge-multiple: true}
+      - name: Source code of the kernels
+        run: build/kernel-source.py files in/kernel-*.txt
+      - name: Draft
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: |
+          V=$(cat VERSION); mv in/*.img.xz files/; cd files; sha256sum -- * > SHA256SUMS; cat SHA256SUMS; ls -la; cd ..
+          gh release create "v$V" --draft --target "$GITHUB_SHA" --title "Permafrost $V" --notes-file docs/release-notes.md files/*

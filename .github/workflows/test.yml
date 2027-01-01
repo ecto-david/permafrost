@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Scripts
         run: |
-          for f in build/*.sh devices/*.sh install-on-debian.sh addons/*/build.sh; do bash -n "$f" || exit 1; done
+          for f in build/*.sh devices/*.sh tests/*.sh install-on-debian.sh addons/*/build.sh; do bash -n "$f" || exit 1; done
           sh -n tools/permafrost-check; python3 -m json.tool addons/catalogue.json >/dev/null
           for a in addons/*/; do tools/permafrost-addon check "$a" || exit 1; done
       - name: Hardware detection

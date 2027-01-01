@@ -23,6 +23,10 @@ read -ra PATTERNS <<< "$DTBS"; T=(); for p in "${PATTERNS[@]}"; do T+=("$M"/b/$p
 cp "${T[@]}" "$OUT/dtbs/"
 cp -a "$M"/r/usr/lib/modules/* "$OUT/modules/"
 ( cd "$M/r/usr/lib/firmware"; tar --exclude='./regulatory.db*' -cf - . ) | tar -C "$OUT/firmware" -xf -      # Debian has its own regulatory.db
+# Nura keeps some files in a folder only its own start-up system knows. Put them where every kernel looks
+if [ -d "$OUT/firmware/postmarketos" ]; then cp -a "$OUT/firmware/postmarketos/." "$OUT/firmware/"; rm -rf "${OUT:?}/firmware/postmarketos"; fi
+# what it was made from, for the source code that belongs to it
+awk -v RS= '/(^|\n)P:linux-(postmarketos|nura|firmware)/' "$M/r/lib/apk/db/installed" 2>/dev/null | grep -E '^[PVLUc]:' | sed 's/^P:/\nPackage: /; s/^V:/Version: /; s/^L:/Licence: /; s/^U:/Home: /; s/^c:/Recipe: /' > "$OUT/kernel.txt" || true
 U="$M/r/usr/share/alsa/ucm2"; if [ -d "$U" ]; then ( cd "$U"; for p in ${UCM:-}; do cp -a --parents "$p" "$OUT/ucm2/"; done ); fi
 ls "$OUT/modules" > "$OUT/version"; [ "$(wc -l < "$OUT/version")" = 1 ] || { echo "Expected one kernel version, found:"; cat "$OUT/version"; exit 1; }
 du -sh "$OUT"; echo "kernel $(cat "$OUT/version"), ${#T[@]} device trees, $(find "$OUT/ucm2" -type f | wc -l) sound profile files, $(find "$OUT/firmware" -type f | wc -l) firmware files"

@@ -5,13 +5,14 @@
 #     --nura FILE        a raw Nura image you already have; otherwise the newest one is downloaded
 #     --addons "A B"     put these add-ons in the image, or "all"
 #     --ssh-key FILE     allow remote sign-in with this public key; otherwise remote sign-in is off
+#     --shareable        leave out firmware that may not be passed on. Use it for images you give to others
 #     --out FILE         where the image goes (default: permafrost-VERSION-DEVICE.img in the current folder)
 #     --steps "..."      only some of: kernel app addons base system image
 set -euo pipefail
-HERE=$(cd "$(dirname "$0")/.." && pwd); VERSION=$(cat "$HERE/VERSION"); DEV=kukui NURA_IMG= ADDONS= KEY= OUT= STEPS="kernel app addons base system image"
+HERE=$(cd "$(dirname "$0")/.." && pwd); VERSION=$(cat "$HERE/VERSION"); DEV=kukui NURA_IMG= ADDONS= KEY= OUT= SHARE= STEPS="kernel app addons base system image"
 usage() { sed -n '2,/^set /{/^set /d;s/^# \{0,1\}//;p;}' "$0"; }
 while [ $# -gt 0 ]; do case $1 in
-  --device) DEV=$2; shift 2;; --nura) NURA_IMG=$2; shift 2;; --addons) ADDONS=$2; shift 2;; --ssh-key) KEY=$2; shift 2;; --out) OUT=$2; shift 2;; --steps) STEPS=$2; shift 2;;
+  --device) DEV=$2; shift 2;; --nura) NURA_IMG=$2; shift 2;; --addons) ADDONS=$2; shift 2;; --ssh-key) KEY=$2; shift 2;; --out) OUT=$2; shift 2;; --shareable) SHARE=1; shift;; --steps) STEPS=$2; shift 2;;
   -h|--help) usage; exit 0;; *) echo "Unknown option: $1"; usage; exit 2;; esac; done
 [ "$(id -u)" = 0 ] || { echo "Run this with sudo"; exit 1; }
 [ "$(dpkg --print-architecture)" = arm64 ] || { echo "Images can only be built on an ARM (arm64) Debian. docs/INSTALL.md shows three ways to get one, also without owning an ARM computer."; exit 1; }
@@ -30,7 +31,7 @@ if want app; then say "Permafrost's own programs"; "$HERE/build/compile.sh" "$B"
 if want addons && [ -n "$ADDONS" ]; then say "Add-ons: $ADDONS"; rm -rf "${B:?}/addons"; for a in $ADDONS; do "$HERE/tools/permafrost-addon" pack "$HERE/addons/$a" "$B/addons"; done; fi
 if want base; then say "Debian 13 packages"
   rm -f "${B:?}/base.tar"
-  mmdebstrap --quiet --variant=minbase --architectures=arm64 --include="$("$HERE/build/packages.sh" "$HERE/build/packages.txt" image | paste -sd,)" \
+  mmdebstrap --quiet --variant=minbase --architectures=arm64 --include="$( { "$HERE/build/packages.sh" "$HERE/build/packages.txt" image; printf '%s\n' ${PACKAGES:-}; } | grep . | paste -sd,)" \
     --aptopt='APT::Install-Recommends "false"' \
     --dpkgopt='path-exclude=/usr/share/man/*' --dpkgopt='path-exclude=/usr/share/doc/*' --dpkgopt='path-include=/usr/share/doc/*/copyright' \
     --dpkgopt='path-exclude=/usr/share/locale/*' trixie "$B/base.tar"; fi
@@ -39,6 +40,7 @@ if want system; then say "Putting the system together"
   V=$(cat "$K/version"); rm -rf "${R:?}"; mkdir -p "$R"; tar -C "$R" -xpf "$B/base.tar"
   mkdir -p "$R/usr/lib/modules" "$R/usr/lib/firmware"; cp -a "$K/modules/." "$R/usr/lib/modules/"; cp -a "$K/firmware/." "$R/usr/lib/firmware/"
   for f in config System.map; do if [ -e "$K/$f" ]; then cp "$K/$f" "$R/boot/$f-$V"; fi; done
+  L=$HERE/licenses/linux-firmware; if [ -n "$SHARE" ]; then "$HERE/build/firmware-check.py" "$R/usr/lib/firmware" "$L/WHENCE" --remove; fi
   # one ordinary user, no passwords anywhere: the first start asks for one
   chroot "$R" groupadd -r -f netdev
   chroot "$R" useradd -m -s /bin/bash -G sudo,audio,video,render,input,netdev,adm,systemd-journal frost
@@ -46,6 +48,8 @@ if want system; then say "Putting the system together"
   "$HERE/build/apply.sh" "$HERE" "$DEV" "$B" "$VERSION" "$R"
   if [ -n "$KEY" ]; then install -d -m700 "$R/home/frost/.ssh"; install -m600 "$KEY" "$R/home/frost/.ssh/authorized_keys"; chroot "$R" chown -R frost:frost /home/frost/.ssh; chroot "$R" systemctl -q enable ssh.service
   else chroot "$R" systemctl -q disable ssh.service ssh.socket; fi
+  D=$R/usr/share/doc/permafrost; mkdir -p "$D"; cp "$HERE/LICENSE" "$HERE/NOTICE.md" "$K/kernel.txt" "$D/"; cp -r --no-preserve=ownership "$L" "$D/"
+  chroot "$R" dpkg-query -W -f '${Package} ${Version} ${Architecture} (source: ${source:Package} ${source:Version})\n' > "$D/packages.txt"
   echo permafrost > "$R/etc/hostname"; printf '127.0.0.1 localhost\n127.0.1.1 permafrost\n' > "$R/etc/hosts"
   echo '# The kernel mounts the system itself. The internal drive is deliberately not listed.' > "$R/etc/fstab"
   ln -sf ../run/systemd/resolve/stub-resolv.conf "$R/etc/resolv.conf"; mkdir -p "$R/var/log/journal"
@@ -64,18 +68,18 @@ if want system; then say "Putting the system together"
   # without the kernel's settings nothing says which packing it can open. Every one can open gzip
   PACK=gzip; if [ -e "$K/config" ]; then PACK=zstd; fi      # update-initramfs itself goes back to gzip if the settings say no to zstd
   sed -i "s/^MODULES=.*/MODULES=list/; s/^COMPRESS=.*/COMPRESS=$PACK/" "$R/etc/initramfs-tools/initramfs.conf"
-  printf 'usb-storage\nuas\n' > "$R/etc/initramfs-tools/modules"
+  printf '%s\n' usb-storage uas ${START_MODULES:-} > "$R/etc/initramfs-tools/modules"
   mount -t proc proc "$R/proc"; trap 'umount "$R/proc" 2>/dev/null || true' EXIT
   chroot "$R" depmod "$V"; chroot "$R" update-initramfs -c -k "$V"; umount "$R/proc"; trap - EXIT
   # a second startup package for the built-in drive, used by install-internal
-  mkdepthcharge -A arm64 --format fit -C lzma -n "Permafrost $VERSION" -c "root=PARTUUID=$INTERNAL_ROOT rootwait rw console=tty1 loglevel=4" -o "$B/internal.kpart" -d "$K/vmlinuz" -i "$R/boot/initrd.img-$V" -b "$K"/dtbs/*.dtb
+  mkdepthcharge -A arm64 --format fit -C lzma -n "Permafrost $VERSION" -c "root=PARTUUID=$INTERNAL_ROOT rootwait rw console=tty1 loglevel=4${CMDLINE:+ $CMDLINE}" -o "$B/internal.kpart" -d "$K/vmlinuz" -i "$R/boot/initrd.img-$V" -b "$K"/dtbs/*.dtb
   install -m644 "$B/internal.kpart" "$R/usr/share/permafrost/internal.kpart"
   # the library and hardware lists are already built above, so the first start need not rebuild them
   touch "$R/etc/.updated" "$R/var/.updated"; du -sh --exclude=proc "$R"; fi
 
 if want image; then say "The image"
   V=$(cat "$K/version"); PU=$(cat /proc/sys/kernel/random/uuid)
-  mkdepthcharge -A arm64 --format fit -C lzma -n "Permafrost $VERSION" -c "root=PARTUUID=$PU rootwait rw console=tty1 loglevel=4" -o "$B/permafrost.kpart" -d "$K/vmlinuz" -i "$R/boot/initrd.img-$V" -b "$K"/dtbs/*.dtb
+  mkdepthcharge -A arm64 --format fit -C lzma -n "Permafrost $VERSION" -c "root=PARTUUID=$PU rootwait rw console=tty1 loglevel=4${CMDLINE:+ $CMDLINE}" -o "$B/permafrost.kpart" -d "$K/vmlinuz" -i "$R/boot/initrd.img-$V" -b "$K"/dtbs/*.dtb
   KS=$(stat -c %s "$B/permafrost.kpart"); [ "$KS" -le $((KPART_SECTORS * 512)) ] || { echo "The startup package is too big for this device: $KS bytes"; exit 1; }
   MB=$(( $(du -sm "$R" | cut -f1) * 12 / 10 + 200 )); rm -f "${B:?}/root.ext4"; truncate -s ${MB}M "$B/root.ext4"
   mke2fs -q -t ext4 -L permafrost -d "$R" "$B/root.ext4"

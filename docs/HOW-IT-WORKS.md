@@ -138,6 +138,12 @@ Put the `.tar` on the tablet, unpack it, and run `sudo ./permafrost-update/insta
 
 Updates do not replace the kernel.
 
+## Releases
+
+The workflow **Release images** builds all families with `--shareable`, runs `tests/check-image.sh` on each, collects the kernels' source with `build/kernel-source.py`, and prepares a release as a draft. A person reads it and publishes it. Before starting it: raise `VERSION`, and update `CHANGELOG.md` and `docs/release-notes.md`.
+
+`--shareable` removes every firmware file that the linux-firmware collection's own list does not name.
+
 ## Security, plainly
 
 - There is no password in an image. The first start asks for one. After that, everything with administrator rights needs it
