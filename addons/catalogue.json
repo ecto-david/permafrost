@@ -10,10 +10,15 @@
       "homepage": "https://github.com/ecto-david/permafrost",
       "version": "1.0",
       "files": {
+        "amd64": {
+          "url": "https://github.com/ecto-david/permafrost/releases/download/addons-1/permafrost-addon-fm1-firmware_1.0_amd64.deb",
+          "sha256": "ff93b6b5ecd2872f658bbbda7808139bf07b7b5ea0aa0b92a2a8bb54bd0bcc21",
+          "size": 3767684
+        },
         "arm64": {
           "url": "https://github.com/ecto-david/permafrost/releases/download/addons-1/permafrost-addon-fm1-firmware_1.0_arm64.deb",
-          "sha256": "c968218b4e8b3233653c03bedb1153568c1fb341d2a031cd30d959a51a01679c",
-          "size": 3268112
+          "sha256": "bcc16af869c5ab147bd4ff627996f9ed816bea1573f77c51364226d27d7629de",
+          "size": 3268044
         }
       }
     },
@@ -29,8 +34,8 @@
       "files": {
         "all": {
           "url": "https://github.com/ecto-david/permafrost/releases/download/addons-1/permafrost-addon-ko2-samples_1.0_all.deb",
-          "sha256": "f7d709cae72d3b9ebfedf8258430c2f1452a658b49b3a14f71d6b60eb1266a42",
-          "size": 48704
+          "sha256": "0bc23bd10c9806f409eb2e6f6733b61cfeb3cd19e0fd77356d40e6b48638e266",
+          "size": 48708
         }
       }
     },
@@ -44,10 +49,15 @@
       "homepage": "https://github.com/ecto-david/permafrost",
       "version": "1.0",
       "files": {
+        "amd64": {
+          "url": "https://github.com/ecto-david/permafrost/releases/download/addons-1/permafrost-addon-shove_1.0_amd64.deb",
+          "sha256": "4c25dd2668f3c22c24d991855f4c31f9252969b75022c300d4217afe1e40943e",
+          "size": 212208
+        },
         "arm64": {
           "url": "https://github.com/ecto-david/permafrost/releases/download/addons-1/permafrost-addon-shove_1.0_arm64.deb",
-          "sha256": "d63dbc932df12c1bb4984d27b434abee3e9900f906d8abc66880282816de5b52",
-          "size": 187956
+          "sha256": "46688ef36b9289825d48ae6c1b1c0c36c7e605a473aae7c3740ed787523c3a1f",
+          "size": 188056
         }
       }
     }
