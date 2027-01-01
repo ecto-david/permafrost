@@ -38,11 +38,13 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install on a plain Debian that is running, then undo it
         run: |
-          sudo apt-get -qq update && sudo apt-get install -y --no-install-recommends systemd-container debootstrap >/dev/null
-          sudo debootstrap --variant=minbase --include=systemd,systemd-sysv,dbus,sudo,procps,network-manager,lightdm,ca-certificates trixie /var/lib/machines/deb >/dev/null
+          sudo apt-get -qq update && sudo apt-get install -y --no-install-recommends systemd-container >/dev/null
+          printf 'FROM debian:trixie\nRUN apt-get -qq update && apt-get install -y --no-install-recommends systemd systemd-sysv dbus sudo procps udev network-manager lightdm ca-certificates\n' | docker build -q -t deb -
+          sudo mkdir -p /var/lib/machines/deb; docker export "$(docker create deb)" | sudo tar -x -C /var/lib/machines/deb
           sudo cp -r . /var/lib/machines/deb/opt/permafrost
-          sudo systemd-nspawn -q -D /var/lib/machines/deb -M deb --boot --resolv-conf=copy-host >/dev/null 2>&1 &
-          for i in $(seq 30); do sleep 1; sudo systemctl -M deb is-system-running 2>/dev/null | grep -qE "running|degraded" && break; done
+          sudo systemd-nspawn -q -D /var/lib/machines/deb -M deb --boot --resolv-conf=copy-host >boot.log 2>&1 &
+          for i in $(seq 30); do sleep 1; if sudo systemctl -M deb is-system-running 2>/dev/null | grep -qE "running|degraded"; then break; fi; done
+          sudo systemctl -M deb is-system-running || tail -20 boot.log
           go() { sudo systemd-run -q -M deb --pipe --wait "$@"; }
           go /opt/permafrost/install-on-debian.sh --yes
           go systemctl is-enabled permafrost.service

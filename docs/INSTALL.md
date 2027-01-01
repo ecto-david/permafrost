@@ -86,16 +86,18 @@ If there is an image for your tablet's family on the [releases page](https://git
 Install [Lima](https://lima-vm.io), which runs Debian in a window-less virtual machine. Then, in the project folder:
 
 ```bash
-limactl start --name permafrost --set ".mounts=[{\"location\":\"$PWD\",\"mountPoint\":\"/permafrost\",\"writable\":true}]" build/lima.yaml
+limactl start --name permafrost --mount-only "$PWD:w" build/lima.yaml
 ```
 
 ```bash
-limactl shell --workdir /permafrost permafrost sudo build/setup.sh
+limactl shell permafrost sudo build/setup.sh
 ```
 
 ```bash
-limactl shell --workdir /permafrost permafrost sudo build/build.sh --device kukui
+limactl shell permafrost sudo build/build.sh --device kukui
 ```
+
+The image appears in the project folder. `limactl delete -f permafrost` removes the virtual machine when you no longer need it.
 
 ### On an ARM computer with Debian 13, such as a Raspberry Pi 4 or 5
 
