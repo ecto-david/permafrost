@@ -6,6 +6,14 @@ Permafrost is for the tablet next to your synths, drum machines and computer. It
 
 - **MIDI Brain** keeps all your MIDI gear on one clock. Plug devices in over USB, press play, and they start together. Each device can have its own delay, speed and start/stop setting, and computers running Ableton Live or another app with Ableton Link can join over Wi-Fi.
 
+<p>
+<img src="docs/images/midi-brain.png" width="260" alt="MIDI Brain: tempo, play and stop at the top, room for the connected devices below">
+<img src="docs/images/shove.png" width="260" alt="Shove: a grid of touch pads in C minor, with chords beside it">
+<img src="docs/images/get-add-ons.png" width="260" alt="Get add-ons: three add-ons with Install and Remove buttons">
+</p>
+
+*MIDI Brain, the Shove add-on, and Get add-ons. The tablet can also lie on its side.*
+
 Everything else is an optional [add-on](docs/ADDONS.md):
 
 | Add-on | What it does | For |

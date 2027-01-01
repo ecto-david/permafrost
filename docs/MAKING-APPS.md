@@ -203,7 +203,7 @@ sudo tests/emulate run "permafrost-addon install /opt/files/my-addon.deb"
 sudo tests/emulate shot screen.png
 ```
 
-`sudo tests/emulate tap 0.5 0.2` touches the screen. That makes it possible for an AI agent to see and use what it made.
+`sudo tests/emulate tap 0.5 0.2` touches the screen, and `type` types. That makes it possible for an AI agent to see and use what it made.
 
 **On the real thing**: unplug it in the middle, switch it off, connect two, turn the tablet round, close the cover. Those find the most.
 

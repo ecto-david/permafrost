@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Try Permafrost without a tablet: starts a built system in a pretend ARM computer with a touch screen.
+r"""Try Permafrost without a tablet: starts a built system in a pretend ARM computer with a touch screen.
 Run as root on the machine where build/build.sh ran. Needs: sudo apt install qemu-system-arm
 
   emulate start [system folder]      start it (default: the last build). Everything it writes is thrown away.
@@ -7,6 +7,7 @@ Run as root on the machine where build/build.sh ran. Needs: sudo apt install qem
   emulate run "command" [seconds]    run a command as the user "frost" and print what it says
   emulate shot picture.png           save what is on the screen
   emulate tap 0.5 0.5                touch the screen there (0 to 1, from the top left of the upright tablet)
+  emulate type "text"                type on its keyboard; end with \n for Enter
   emulate off                        ask it to shut down, and show its last words
   emulate stop                       pull the plug
 
@@ -91,6 +92,11 @@ def tap(x, y):
         ([{"type": "mtt", "data": {"type": "data", "slot": 0, "tracking-id": 0, "axis": a, "value": int(v * 32767)}} for a, v in (("x", x), ("y", y))] if kind != "end" else []) + [{"type": "btn", "data": {"button": "touch", "down": kind != "end"}}]})
     qmp(event("begin")); time.sleep(.08); qmp(event("end"))
 
+def type_(text):
+    names = {" ": "spc", "\n": "ret", "-": "minus", "_": "minus", ".": "dot", "/": "slash", ",": "comma", "=": "equal"}
+    for c in text.replace("\\n", "\n"):
+        keys = (["shift"] if c.isupper() or c == "_" else []) + [names.get(c, c.lower())]; qmp(("send-key", {"keys": [{"type": "qcode", "data": k} for k in keys]})); time.sleep(.12)
+
 def pid():
     try: p = int(open(T + "/pid").read()); os.kill(p, 0); return p
     except (OSError, ValueError): return None
@@ -107,11 +113,12 @@ def off():
 
 if __name__ == "__main__":
     a = sys.argv[1:]
-    if not a or a[0] not in ("start", "run", "shot", "tap", "off", "stop"): print(__doc__); sys.exit(2)
+    if not a or a[0] not in ("start", "run", "shot", "tap", "type", "off", "stop"): print(__doc__); sys.exit(2)
     if os.geteuid(): sys.exit("Run this with sudo")
     if a[0] == "start": start(os.path.abspath(a[1]) if len(a) > 1 else B + "/root")
     elif a[0] == "run": print(run(a[1], float(a[2]) if len(a) > 2 else 60))
     elif a[0] == "shot": qmp(("screendump", {"filename": os.path.abspath(a[1]), "format": "png"}))
     elif a[0] == "tap": tap(float(a[1]), float(a[2]))
+    elif a[0] == "type": type_(a[1])
     elif a[0] == "off": off()
     elif a[0] == "stop": stop()

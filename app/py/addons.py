@@ -22,7 +22,7 @@ class App:
     def failed(self, e): self.spin.stop(); self.list.set_sensitive(True); self.add.set_sensitive(True); self.status.set_text("That did not work."); tell(self.win, "That did not work", str(e))
     def show(self, s):
         self.spin.stop(); self.list.set_sensitive(True); self.add.set_sensitive(True); [self.list.remove(c) for c in self.list.get_children()]
-        self.status.set_text("Extra apps for your gear. Anyone can make one." if s["fresh"] else "No internet: this list came with Permafrost. Installing from it needs internet.")
+        self.status.set_text("Extra apps for your gear. Anyone can make one." if s["fresh"] else "Could not fetch the newest list, so this one came with Permafrost. Installing needs internet.")
         for a in s["addons"]: self.list.pack_start(self.card(a), False, False, 0)
         if not s["addons"]: self.list.pack_start(label("Nothing in the list yet.", "dim"), False, False, 0)
         self.list.show_all()
